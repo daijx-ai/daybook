@@ -89,7 +89,7 @@ assert.equal(displayLine({
 }), "", "secret-adjacent instructions stay out of the main report");
 const realReport = buildDailyReport("2026-06-27", [noisyEvent, realEvent]);
 assert.equal(realReport.sections.length, 1, "report only includes meaningful agent sections");
-assert.ok(realReport.sections[0].done.some((line) => line.includes("daybook 项目")), "real summary survives report filtering");
+assert.ok(realReport.sections[0].activity.some((line) => line.includes("daybook 项目")), "passive summary survives as activity rather than completion");
 
 const hermesAudit = {
   ...realEvent,
@@ -185,8 +185,14 @@ assert.equal(humanReport.evidence.externalCallsMade, false, "human report eviden
 assert.ok(humanReport.items.length >= 2, "human report groups projects");
 assert.ok(humanReport.items.every((item) => item.agentActions.length <= 3), "human report caps project actions");
 assert.ok(humanReport.items.every((item) => Array.isArray(item.todayProgress) && item.evidenceCount > 0), "human project carries structured progress and evidence");
-assert.ok(humanReport.items.some((item) => item.collaborationLabel === "共同触达"), "human report marks shared-touch projects");
-assert.ok(humanReport.items.some((item) => item.collaborationLabel === "真实分歧"), "human report marks explicit disagreements only from parent + disagree");
+assert.ok(
+  humanReport.items.some((item) => item.activityGroupingLabel === "共同项目活动 · 关系未知"),
+  "human report marks neutral shared project activity"
+);
+assert.ok(
+  humanReport.items.every((item) => item.relationship === "unknown" && item.hasDisagreement === false),
+  "passive activity never upgrades parent or stance fields into a relation"
+);
 ["## 按项目看", "## 按 agent 看", "## 需要继续确认", "## 明天可以接着做", "## 证据计数", "今日推进", "关键判断", "明天注意", "需要用户介入", "外部写入：0"].forEach((needle) => {
   assert.ok(humanMarkdown.includes(needle), `human markdown includes ${needle}`);
 });
@@ -213,7 +219,7 @@ assert.ok(pkg.scripts.serve, "npm run serve exists without forced ingest");
 const todayScript = await readFile(new URL("./today.mjs", import.meta.url), "utf8");
 assert.ok(todayScript.includes("ingest-local.mjs"), "today script runs ingest");
 assert.ok(todayScript.includes("generate-human-report.mjs"), "today script writes human report");
-assert.ok(todayScript.includes("127.0.0.1"), "today script serves local board");
+assert.ok(todayScript.includes("startLocalServer"), "today script serves the local board through the safe port selector");
 
 const jsonlFixture = await readFile(new URL("../data/events.sample.jsonl", import.meta.url), "utf8");
 assert.ok(jsonlFixture.includes('"sourceAgent":"codex"'), "jsonl codex sample exists");

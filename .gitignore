@@ -5,6 +5,7 @@ node_modules/
 data/events.local.jsonl
 data/*.local.jsonl
 data/*.local.json
+.daybook/
 reports/daily/*.md
 reports/quality/*.local.md
 reports/recent/*.local.md

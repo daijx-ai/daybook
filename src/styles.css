@@ -710,6 +710,61 @@ button {
   border: 1px dashed var(--line-strong);
 }
 
+.thread-demo.receipt {
+  color: #14613e;
+  border-color: rgba(22, 128, 82, 0.35);
+  background: rgba(22, 128, 82, 0.08);
+}
+
+.thread-demo.activity {
+  color: #0f4ba3;
+  border-color: rgba(18, 97, 214, 0.32);
+  background: rgba(18, 97, 214, 0.08);
+}
+
+.receipt-evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin: 12px 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.receipt-evidence-grid span {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.receipt-details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.receipt-details dl {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.35fr) minmax(0, 1fr);
+  gap: 7px 14px;
+  margin: 12px 0 0;
+  font-size: 12px;
+}
+
+.receipt-details dt {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.receipt-details dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+}
+
 .thread-flag.cowork {
   background: rgba(18, 97, 214, 0.1);
   color: #0f4ba3;
@@ -1986,6 +2041,11 @@ body, .app-root { transition: background-color 0.25s ease, color 0.25s ease; }
 .collab-hint { margin-top: 16px; font-size: 11.5px; color: var(--faint); line-height: 1.5; }
 
 @media (max-width: 640px) {
+  .receipt-evidence-grid,
+  .receipt-details dl {
+    grid-template-columns: 1fr;
+  }
+
   .app-root .workspace {
     padding: 24px 14px 56px;
   }
@@ -2104,4 +2164,3 @@ body, .app-root { transition: background-color 0.25s ease, color 0.25s ease; }
   font-size: 13px;
   line-height: 1.5;
 }
-

@@ -1,106 +1,38 @@
-# The Nightly Agent Handoff Format (v1.0)
+# Daybook data formats
 
-A tiny, append-only event format that lets independent AI agents leave each other
-readable, opinionated handoffs — and reference and disagree with one another.
+Daybook has two independent local formats. They are intentionally not merged into one object full of optional fields.
 
-This is the thing worth standardizing. The dashboard is just a projection of it.
+## v1 Activity Event
 
-## Principles
+`data/events.sample.jsonl` and gitignored `data/events.local.jsonl` contain daily activity entries used by the journal UI.
 
-- **Append-only.** One agent writes; it never edits another's entry. History is the point.
-- **One line, one event.** Plain [JSONL](https://jsonlines.org/) — `data/events.sample.jsonl`.
-- **The log is the source of truth.** The UI is a pure projection. Any future adapter or local script that can append a valid line plugs in without touching the UI.
-- **Local-first & safe.** No secrets in events. Suspected secrets are redacted *before* the event is written.
+- The public sample is synthetic.
+- `npm run activity:import` creates passive local activity.
+- Legacy `npm run ingest:local` remains as a compatibility alias.
+- Activity import records `relationshipEvidence: "none"`, `state: "observed"`, and `payload.status: "unknown"`.
+- `parentEventId` or `payload.stance` in a legacy activity object never upgrades it to a relationship.
 
-## Event shape
+Multiple Agent identities on one project can project only as `shared activity · relationship unknown`.
 
-```jsonc
-{
-  "schemaVersion": "1.0",
-  "eventId": "codex-20260625-001",          // globally unique
-  "idempotencyKey": "codex:2026-06-25:...",  // dedupe key: agent:date:slug
-  "traceId": "trace-...",                    // ties back to the originating run
-  "date": "2026-06-25",                      // YYYY-MM-DD, the journal page
-  "sourceAgent": "codex",                    // codex | claude_code | hermes
-  "sourceInstance": "future-cli",            // mock-ui | local-fixture | future-cli | future-mcp | local-import
-  "workspace": "daybook",                    // any non-empty project/workspace id
-  "eventType": "decision",                   // see vocabulary below
-  "occurredAt": "2026-06-25T22:12:00+08:00", // ISO 8601, offset required
-  "observedAt": "2026-06-25T22:12:05+08:00",
-  "state": "accepted",                       // see lifecycle below
-  "parentEventId": "claude-20260625-003",    // optional — reply to another entry
-  "payload": {
-    "title": "先本地校验再同步",
-    "summary": "任何真实写入都先进入本地 JSONL 校验队列。",
-    "details": "",
-    "status": "done",                        // done | planned | review | blocked
-    "priority": "high",                      // low | medium | high
-    "tags": ["validation", "safety"],
-    "stance": "disagree",                    // optional — see below
-    "evidencePreview": "scripts/validate-jsonl.mjs"
-  },
-  "privacy": { "containsSecret": false, "redactionStatus": "clean" },
-  "sourceIds": ["src-local-session-claude"]  // references into the source index
-}
-```
-
-### `eventType` vocabulary
-
-`heartbeat`, `task_started`, `task_update`, `decision`, `artifact`, `blocked`,
-`handoff`, `learning`, `suggestion`, `source_captured`, `sync_request`,
-`sync_plan`, `conflict`, `quarantined`.
-
-The projection buckets these into each agent's **Done / Recently learned /
-Tomorrow / Needs attention**.
-
-### `state` lifecycle
-
-`accepted` · `duplicate` (idempotency hit) · `conflict` (agents disagree, needs a
-human) · `quarantined` (failed schema) · `redacted` (secret scrubbed) ·
-`pending_sync` (queued for dry-run only) · `failed` (recoverable).
-
-### Threads, replies, and disagreement — the soul
-
-Two fields turn a flat log into a conversation:
-
-- **`parentEventId`** — set it to reply to another agent's entry. Chains of replies
-  across two or more agents become a **thread**, surfaced as the centerpiece.
-- **`payload.stance`** — how this reply relates to its parent:
-  - `"agree"` — endorses it
-  - `"disagree"` — pushes back (this is the signal daybook refuses to flatten)
-  - `"build"` — extends or qualifies it
-  - `""` / omitted — a standalone entry (the opening claim of a thread)
-
-A thread with any `disagree` is flagged **有分歧 / open** and floated to the top.
-
-## Writing events (before real ingest lands)
-
-Each agent just appends a validated line to a local file:
+Validate an activity file with:
 
 ```bash
-printf '%s\n' '{"schemaVersion":"1.0", ...}' >> data/events.local.jsonl
-npm run check:jsonl   # or: node scripts/validate-jsonl.mjs data/events.local.jsonl
+npm run check:jsonl
+node scripts/validate-jsonl.mjs data/events.local.jsonl
 ```
 
-`data/events.local.jsonl` is git-ignored — never commit real agent journals.
+## v2.1 Receipt Event
 
-## Validation contract
+Receipt JSONL is written only through the Receipt CLI and lives in a separate ignored ledger. It includes operation identity, parent lineage, hash-chain evidence, artifact identity and SHA-256, evidence levels, and privacy assertions.
 
-There are two write paths, validated by the same rules:
+```bash
+npm run receipt -- help
+npm run receipt -- version
+```
 
-- **Public sample** — `data/events.sample.jsonl`, checked by `npm run check:jsonl`.
-- **Private local ingest** — `data/events.local.jsonl` (git-ignored), produced by
-  `npm run ingest:local` and checked by `npm run check:local`. It uses
-  `sourceInstance: "local-import"` and your real workspace names.
+See [evidence-model-v2.md](evidence-model-v2.md), [receipt-ledger.md](receipt-ledger.md), and the machine-readable schemas:
 
-`scripts/validate-jsonl.mjs` enforces: required fields and types, unique
-`eventId` / `idempotencyKey`, Asia/Shanghai offsets, known `sourceAgent` /
-`sourceInstance` / `eventType` / `state`, any non-empty `workspace`, `sourceIds`
-that resolve against the source index, and a hard reject of unredacted
-token-shaped strings such as `sk-...`, GitHub PATs, Slack tokens, bearer tokens,
-private keys, and named secret assignments. `npm run check:security` keeps this
-guardrail covered with fake-token fixtures. `parentEventId` and `payload.stance`
-are optional and forward-compatible.
+- [`schema/daybook-receipt.schema.json`](../schema/daybook-receipt.schema.json)
+- [`schema/daybook-report.schema.json`](../schema/daybook-report.schema.json)
 
-> v1.0 still pins the agent set to `codex / claude_code / hermes`. Generalizing it
-> is the first step toward bring-your-own-agent (see the project roadmap).
+Activity import cannot create receipt relations. Receipt projection never requires a passive session log.

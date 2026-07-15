@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://daybook.local/schema/daybook-report-v2.1.json",
+  "title": "Daybook Receipt Evidence Report v2.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "formatVersion", "sourceLedger", "generatedFromReceiptHash", "receiptCount", "relationCount", "graphIssues", "relations"],
+  "properties": {
+    "schemaVersion": { "const": "2.1.0-report" },
+    "formatVersion": { "const": "1.0" },
+    "sourceLedger": { "const": "ledger://events.jsonl" },
+    "generatedFromReceiptHash": { "type": ["string", "null"], "pattern": "^sha256:[a-f0-9]{64}$" },
+    "receiptCount": { "type": "integer", "minimum": 0 },
+    "relationCount": { "type": "integer", "minimum": 0 },
+    "graphIssues": { "type": "array", "items": { "$ref": "#/$defs/graphIssue" } },
+    "relations": { "type": "array", "items": { "$ref": "#/$defs/relation" } }
+  },
+  "$defs": {
+    "participant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "identityEvidence", "authenticated"],
+      "properties": {
+        "agent": { "type": "string" },
+        "identityEvidence": { "const": "declared" },
+        "authenticated": { "const": false }
+      }
+    },
+    "graphIssue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "eventId", "parentEventId", "reason"],
+      "properties": {
+        "code": { "type": "string" },
+        "eventId": { "type": "string" },
+        "parentEventId": { "type": ["string", "null"] },
+        "reason": { "type": "string" }
+      }
+    },
+    "relation": {
+      "type": "object",
+      "required": ["relationId", "label", "project", "participants", "parentEventId", "childEventId", "operationIds", "occurredAt", "recordedAt", "calendarDate", "summary", "verification", "evidenceLevel", "evidence"],
+      "properties": {
+        "relationId": { "type": "string", "pattern": "^rel_[a-f0-9]{20}$" },
+        "label": { "enum": ["receipt-verified handoff", "explicit declared disagreement", "shared activity", "unknown / unverified"] },
+        "project": { "type": "string" },
+        "sourceAgent": { "type": "string" },
+        "targetAgent": { "type": "string" },
+        "participants": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/participant" } },
+        "parentEventId": { "type": ["string", "null"] },
+        "childEventId": { "type": ["string", "null"] },
+        "operationIds": { "type": "object" },
+        "occurredAt": { "type": "object" },
+        "recordedAt": { "type": "object" },
+        "calendarDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "summary": { "type": "string" },
+        "verification": { "type": "object" },
+        "evidenceLevel": { "type": "object" },
+        "evidence": { "type": "object" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "label": { "const": "shared activity" } } },
+          "then": { "not": { "anyOf": [{ "required": ["sourceAgent"] }, { "required": ["targetAgent"] }] } }
+        }
+      ]
+    }
+  }
+}

@@ -1,4 +1,6 @@
-// Ingest the user's REAL local agent activity into daybook — LOCAL ONLY.
+// Import the user's passive local agent activity into daybook — LOCAL ONLY.
+// This adapter records activity evidence only. It cannot create handoff,
+// collaboration, agreement, disagreement, acceptance, or response evidence.
 //
 //   node scripts/ingest-local.mjs
 //
@@ -14,7 +16,7 @@ import { readdirSync, statSync, openSync, readSync, closeSync, writeFileSync, ex
 import { join, basename, resolve } from "node:path";
 import { redactSecrets } from "./secret-patterns.mjs";
 
-const HOME = process.env.HOME;
+const HOME = process.env.HOME || "";
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, "data", "events.local.jsonl");
 
@@ -164,7 +166,13 @@ function addSession(agg, date, project, title) {
   if (title && e.samples.length < 3 && !e.samples.includes(title)) e.samples.push(title);
 }
 
-const baseEnvelope = { schemaVersion: "1.0", workspace: "daybook-local", sourceInstance: "local-import" };
+const baseEnvelope = {
+  schemaVersion: "1.0",
+  workspace: "daybook-local",
+  sourceInstance: "activity-import",
+  dataMode: "local-activity",
+  relationshipEvidence: "none"
+};
 const out = [];
 const usedIds = new Set();
 function pushEvent({ id, date, agent, type, time, title, summary, project, tags, secret, sessionCount }) {
@@ -182,14 +190,14 @@ function pushEvent({ id, date, agent, type, time, title, summary, project, tags,
     eventType: type,
     occurredAt: `${date}T${time}:00+08:00`,
     observedAt: `${date}T${time}:05+08:00`,
-    state: "accepted",
+    state: "observed",
     payload: {
       title: clean(title, 90),
       summary: clean(summary, 240),
       details: "",
       project: clean(project, 60),
       sessionCount: sessionCount || 1,
-      status: "done",
+      status: "unknown",
       priority: "medium",
       tags: tags || [],
       evidencePreview: "",
@@ -233,6 +241,7 @@ function ingestSessions(agent, files) {
 
 // ---------- 1. Claude Code ----------
 function ingestClaude() {
+  if (!HOME) return 0;
   const base = join(HOME, ".claude", "projects");
   if (!existsSync(base)) return 0;
   const files = [];
@@ -250,6 +259,7 @@ function ingestClaude() {
 
 // ---------- 2. Codex ----------
 function ingestCodex() {
+  if (!HOME) return 0;
   const base = join(HOME, ".codex", "sessions");
   if (!existsSync(base)) return 0;
   const files = [];
@@ -268,6 +278,7 @@ function ingestCodex() {
 
 // ---------- 3. Hermes ----------
 function ingestHermes() {
+  if (!HOME) return 0;
   const base = join(HOME, "Desktop", "codex", "hermes");
   if (!existsSync(base)) return 0;
   let files;
@@ -292,14 +303,14 @@ function ingestHermes() {
         lines.find((l) => l.startsWith("#"))?.replace(/^#+\s*/, "") || "";
     } catch { /* keep empty */ }
     const titleFromFile = f.replace(/\.md$/, "").replace(/_/g, " ");
-    const type = /HANDOFF/i.test(f) ? "handoff" : /DECISION/i.test(f) ? "decision" : /TODO|ROADMAP|GOAL/i.test(f) ? "suggestion" : /REPORT|AUDIT|DIAGNOSIS/i.test(f) ? "artifact" : "task_update";
+    const type = /HANDOFF|REPORT|AUDIT|DIAGNOSIS/i.test(f) ? "artifact" : /DECISION/i.test(f) ? "decision" : /TODO|ROADMAP|GOAL/i.test(f) ? "suggestion" : "task_update";
     const time = (localStamp(null, p) || { time: "22:00" }).time;
     pushEvent({
       id: `hm-${date}-${slug(titleFromFile)}`,
       date, agent: "hermes", type, time,
       title: titleFromFile,
       summary: firstPara || titleFromFile,
-      project: "hermes", tags: ["hermes", "real"]
+      project: "hermes", tags: ["hermes", "real", "experimental-adapter"]
     });
     n++;
   }
@@ -316,13 +327,15 @@ writeFileSync(OUT, out.map((e) => JSON.stringify(e)).join("\n") + "\n");
 
 const dates = [...new Set(out.map((e) => e.date))].sort();
 console.log(JSON.stringify({
-  wrote: OUT,
+  mode: "activity import",
+  wrote: "data/events.local.jsonl",
   events: out.length,
   claude_code_groups: ccCount,
   codex_groups: cxCount,
-  hermes_files: hmCount,
+  hermes_experimental_files: hmCount,
   date_range: dates.length ? `${dates[0]} → ${dates[dates.length - 1]}` : "none",
   distinct_dates: dates.length,
   redactions: redactedHits,
+  relationship_evidence: "none",
   external_calls: false
 }, null, 2));

@@ -1,6 +1,6 @@
 # Contributing to daybook
 
-Thanks for helping. daybook stays small on purpose: a local-first journal and an open handoff format — not an orchestration framework.
+Thanks for helping. daybook stays small on purpose: a local-first activity journal plus a receipt ledger — not an orchestration framework.
 
 ## Quick loop
 
@@ -8,17 +8,18 @@ Thanks for helping. daybook stays small on purpose: a local-first journal and an
 npm run check
 npm run check:jsonl
 npm run check:security
+npm run check:receipts
 npm run build:standalone   # if you changed src/
 ```
 
-Open `standalone.html`, or run `npm run dev` and visit `http://127.0.0.1:5177`.
+Open synthetic-only `standalone.html`, or run `npm run dev` and use the URL printed by the server.
 
 ## Rules that keep the project star-worthy
 
-1. **Event log is the source of truth.** Views are pure projections of JSONL events.
+1. **Keep sources separate.** Activity JSONL and receipt ledger have independent schemas and projections.
 2. **No secrets in git.** Never commit `data/*.local.*`, real session text, `.env`, tokens, or cookies.
 3. **Public build = demo data only.** Local ingest may read your machine; it must write only to git-ignored files.
-4. **v1 stays dry-run.** No real send, cron, keychain, or secret-store reads.
+4. **No relationship inference from activity.** Same-project activity stays `relationship unknown`.
 5. **Keep `src/projection.js` pure** — no network, no disk, no hidden clocks that change output.
 
 ## Pull requests
@@ -30,4 +31,4 @@ Open `standalone.html`, or run `npm run dev` and visit `http://127.0.0.1:5177`.
 
 ## Handoff format
 
-Cross-agent threads use `parentEventId` + `payload.stance`. See [docs/handoff-format.md](docs/handoff-format.md).
+Read [docs/evidence-model-v2.md](docs/evidence-model-v2.md), [docs/handoff-format.md](docs/handoff-format.md), and [docs/receipt-ledger.md](docs/receipt-ledger.md).

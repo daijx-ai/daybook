@@ -19,8 +19,17 @@ const JOURNAL_STORAGE_KEY = "agent-sync-demo.local-events.v1";
 const LOCAL_IMPORT_FILE = "./data/events.local.jsonl";
 const HUMAN_REPORT_FILE = "./data/daily-human-report.local.json";
 const QUALITY_REPORT_FILE = "./data/report-quality.local.json";
+const RECEIPT_REPORT_FILE = "./data/receipt-report.local.json";
 const PREFS_KEY = "daybook.prefs.v1";
 const TODAY_COMMAND = "npm run today";
+const EMPTY_RECEIPT_REPORT = Object.freeze({
+  schemaVersion: "2.1.0-report",
+  formatVersion: "1.0",
+  receiptCount: 0,
+  relationCount: 0,
+  graphIssues: [],
+  relations: []
+});
 const loadedLocalJournal = loadLocalJournal();
 const prefs = loadPrefs();
 const localDevHost = isLocalDevHost();
@@ -47,6 +56,7 @@ const state = {
   reportGen: false,
   humanReport: null,
   qualityReport: null,
+  receiptReport: EMPTY_RECEIPT_REPORT,
   // Local http://127.0.0.1 starts empty until real ingest lands; public/demo keeps seed.
   dataMode: localDevHost ? "loading" : "demo",
   events: localDevHost
@@ -74,8 +84,11 @@ function beijingToday() {
 }
 
 // Prefer calendar today (Asia/Shanghai) when that day has real events; else newest.
-function pickDefaultDate(imported) {
-  const allDates = [...new Set(imported.map((e) => e.date))].sort().reverse();
+function pickDefaultDate(imported, receiptReport = EMPTY_RECEIPT_REPORT) {
+  const allDates = [...new Set([
+    ...imported.map((event) => event.date),
+    ...(receiptReport.relations || []).map((relation) => relation.calendarDate).filter(Boolean)
+  ])].sort().reverse();
   const today = beijingToday();
   if (allDates.includes(today)) return today;
   return allDates[0];
@@ -103,85 +116,85 @@ function persistPrefs() {
 // real content stay untouched. ---
 const I18N = {
   zh: {
-    tagline: "多 agent 夜间工作日志", dailyReview: "每日回顾 · 上海",
-    threadsCap: "跨 agent 交流", clash: "今天 agent 之间的交锋", cowork: "今天谁和谁在一起干活",
-    threadsEmpty: "今天三个 agent 没有在同一个项目上交集。各自的进展见下方。",
-    flagDisagree: "有分歧", flagCowork: "同台协作", flagAligned: "已对齐", thread: "条", threadsWord: "条交流",
+    tagline: "本地活动与可验证交接", dailyReview: "每日回顾 · 上海",
+    threadsCap: "证据关系", clash: "Synthetic Demo 关系", cowork: "活动与 Receipt 关系",
+    threadsEmpty: "今天没有可验证关系；普通活动仍按项目显示，关系保持未知。",
+    flagDisagree: "声明分歧", flagCowork: "关系未知", flagAligned: "Synthetic chain", thread: "条", threadsWord: "条证据",
     done: "完成", learned: "学到", tomorrow: "明天", blockers: "待解决", sources: "来源",
     composer: "写一条本地记录…", addNote: "添加本地记录",
     dates: "日期", status: "本地状态", boundary: "边界",
-    boundaryText: "只读你本机的真实活动（gitignore，不进公开仓库）；不写真实飞书、不调外部 API、不读密钥。",
-    tabSources: "信息源", tabConversation: "对话流", tabWeekly: "周报", tabSafety: "安全",
+    boundaryText: "Activity import 与 Receipt ledger 分开；本地数据 gitignored，不写飞书、不调外部 API、不读密钥。",
+    tabSources: "信息源", tabConversation: "活动流", tabWeekly: "周报", tabSafety: "安全",
     metricReal: "真实事件", metricProjects: "今日项目", metricAgents: "活跃 agent",
     prevDay: "前一周", nextDay: "后一周", toggleRight: "证据抽屉",
     latest: "最新", imported: "已导入", real: "条真实", exportJson: "导出 JSON", today: "今天",
     diaryAcross: "今天在", diaryProjects: "个项目", diarySessions: "次会话", noActivity: "今天没有留下记录。",
     tomorrowLabel: "明天建议", blockersLabel: "待解决",
-    convHeading: "当天对话流", weeklyDraft: "已生成周报草稿", weeklyPreview: "周报预览", weeklyGenerate: "生成",
+    convHeading: "当天活动流", weeklyDraft: "已生成周报草稿", weeklyPreview: "周报预览", weeklyGenerate: "生成",
     weeklyEmpty: "暂无内容，等待更多本地事件。", safetyHeading: "可信状态", sourceMapHeading: "信息源索引",
     feishuMock: "飞书 Mock", localEvidence: "本地证据", noSources: "没有匹配的信息源。",
     safetyEmpty: "今天没有需要人工确认的安全项。", dryRunHeading: "飞书写入预览", close: "关闭", selectedSource: "选中信息源",
     reportCap: "今日产出", reportTitle: "今日日报", expand: "展开", collapse: "收起",
     overview: "今日总览", publish: "推送预览", copyMd: "复制 Markdown", sendTo: "发给",
     dryRunNote: "v1 仅 dry-run / 复制：不真实发送、不写飞书、不读密钥、不建定时任务。",
-    copied: "已复制", risksLabel: "风险 / 待解决", noReport: "今天还没有可成报的真实活动。", coworkWord: "处协作",
+    copied: "已复制", risksLabel: "风险 / 待解决", noReport: "今天还没有可成报的真实活动。", coworkWord: "处共同活动",
     allAgents: "全部", wWins: "完成", wLearnings: "学到", wRisks: "风险 / 冲突", wNext: "下一步",
     mechDraft: "人话版", mechDraftHint: "从本地事件整理成可读日报；每日自动任务会继续改写这份报告。",
     sparseHint: "今天数据较少，建议查看最近活跃日报告。",
     summarizer: "摘要器", generate: "生成", expandRaw: "展开原话 ▾", collapseRaw: "收起原话 ▴",
-    viewReport: "日报", viewCollab: "协作",
-    collabCap: "今日协作", collabHeading: "今天谁在推进什么",
-    convergeWith: "交汇于", convergeHeading: "同台项目", noCollab: "今天没有可视化的真实活动。",
-    collabHint: "只读复盘：行=agent，横轴=真实时间，色块=会话（按项目着色）；同色跨行=同一项目上的交汇。", sessionsUnit: "会话",
-    modeReal: "真实", modeDemo: "Demo", modeSetup: "待接入", modeLoading: "加载中",
+    viewReport: "日报", viewCollab: "活动图",
+    collabCap: "活动投影", collabHeading: "今天有哪些本地活动",
+    convergeWith: "同项目活动参与者", convergeHeading: "Shared project activity · relationship unknown", noCollab: "今天没有可视化的本地活动。",
+    collabHint: "只读活动图：行=声明 Agent 身份，横轴=时间，色块=项目活动；同色跨行只表示共同项目活动，不证明协作或接力。", sessionsUnit: "会话",
+    modeReal: "本地", modeDemo: "DEMO · SYNTHETIC", modeActivity: "LOCAL ACTIVITY", modeReceipt: "RECEIPT VERIFIED", modeReceiptUnknown: "RECEIPT LEDGER", modeMixed: "LOCAL ACTIVITY + RECEIPTS", modeSetup: "待接入", modeLoading: "加载中",
     setupTitle: "先接入你自己的 Agent 活动",
-    setupBody: "本地还没有 events.local.jsonl。在项目根目录跑下面这一条命令，会摄入 Claude Code / Codex / Hermes 的本地活动，生成今日人话日报，并打开这块板。",
+    setupBody: "本地还没有 activity import 或 receipt projection。下面命令可导入活动；要显示可信交接，请先用 npm run receipt 写 receipt，并向 today 显式提供 --ledger-root。",
     setupCopy: "复制命令",
-    setupHint: "公开 Pages 仍只展示 demo 数据；真实会话只留在本机 gitignore 文件里。",
+    setupHint: "公开 Pages 永远只展示标注为 synthetic 的 demo；本地 activity 与 receipt projection 均保持 gitignored。",
     copyCmdDone: "已复制命令"
   },
   en: {
-    tagline: "Multi-agent nightly work journal", dailyReview: "Daily review · Shanghai",
-    threadsCap: "Cross-agent threads", clash: "Where they clashed today", cowork: "Who worked together today",
-    threadsEmpty: "No shared project across agents today. See each agent below.",
-    flagDisagree: "Disagreed", flagCowork: "Co-worked", flagAligned: "Aligned", thread: "", threadsWord: "threads",
+    tagline: "Local activity and verifiable handoffs", dailyReview: "Daily review · Shanghai",
+    threadsCap: "Evidence relationships", clash: "Synthetic demo relationships", cowork: "Activity and receipt evidence",
+    threadsEmpty: "No verified relation today. Activity remains visible with relationship unknown.",
+    flagDisagree: "Declared disagreement", flagCowork: "Relationship unknown", flagAligned: "Synthetic chain", thread: "", threadsWord: "evidence items",
     done: "Done", learned: "Learned", tomorrow: "Tomorrow", blockers: "Needs attention", sources: "Sources",
     composer: "Write a local note…", addNote: "Add local note",
     dates: "Dates", status: "Local status", boundary: "Boundary",
-    boundaryText: "Reads only your real local activity (git-ignored, never public); no real Feishu, no external API, no secrets.",
-    tabSources: "Sources", tabConversation: "Conversation", tabWeekly: "Weekly", tabSafety: "Safety",
+    boundaryText: "Activity import and receipt ledger stay separate and git-ignored; no Feishu, external API, or secrets.",
+    tabSources: "Sources", tabConversation: "Activity", tabWeekly: "Weekly", tabSafety: "Safety",
     metricReal: "Real events", metricProjects: "Projects today", metricAgents: "Active agents",
     prevDay: "Previous week", nextDay: "Next week", toggleRight: "Evidence drawer",
     latest: "Latest", imported: "Imported", real: " real", exportJson: "Export JSON", today: "Today",
     diaryAcross: "Across", diaryProjects: "projects", diarySessions: "sessions", noActivity: "No activity logged today.",
     tomorrowLabel: "Tomorrow", blockersLabel: "Needs attention",
-    convHeading: "Conversation", weeklyDraft: "Weekly draft", weeklyPreview: "Weekly preview", weeklyGenerate: "Generate",
+    convHeading: "Activity timeline", weeklyDraft: "Weekly draft", weeklyPreview: "Weekly preview", weeklyGenerate: "Generate",
     weeklyEmpty: "Nothing yet — needs more local events.", safetyHeading: "Trust & safety", sourceMapHeading: "Source index",
     feishuMock: "Feishu (mock)", localEvidence: "Local evidence", noSources: "No matching source.",
     safetyEmpty: "Nothing to review today.", dryRunHeading: "Feishu dry-run", close: "Close", selectedSource: "Selected source",
     reportCap: "Today's output", reportTitle: "Daily report", expand: "Expand", collapse: "Collapse",
     overview: "Overview", publish: "Publish", copyMd: "Copy Markdown", sendTo: "Send to",
     dryRunNote: "v1 is dry-run / copy only: no real send, no Feishu writes, no secrets, no cron.",
-    copied: "Copied", risksLabel: "Risks / blockers", noReport: "No real activity to report yet today.", coworkWord: "co-work",
+    copied: "Copied", risksLabel: "Risks / blockers", noReport: "No real activity to report yet today.", coworkWord: "shared activity",
     allAgents: "All", wWins: "Wins", wLearnings: "Learnings", wRisks: "Risks / conflicts", wNext: "Next actions",
     mechDraft: "Human-readable", mechDraftHint: "Prepared from local events; the nightly automation rewrites this report.",
     sparseHint: "Sparse latest day. Use the recent active-days report.",
     summarizer: "Summarizer", generate: "Generate", expandRaw: "Show raw ▾", collapseRaw: "Hide raw ▴",
-    viewReport: "Report", viewCollab: "Collab",
-    collabCap: "Today's collaboration", collabHeading: "Who advanced what today",
-    convergeWith: "converges with", convergeHeading: "Shared projects", noCollab: "No real activity to visualize today.",
-    collabHint: "Read-only review: rows = agents, x = real time, blocks = sessions (colored by project); same color across rows = they met on that project.", sessionsUnit: "sessions",
-    modeReal: "Real", modeDemo: "Demo", modeSetup: "Setup", modeLoading: "Loading",
+    viewReport: "Report", viewCollab: "Activity map",
+    collabCap: "Activity projection", collabHeading: "Local activity by declared Agent",
+    convergeWith: "shares project activity with", convergeHeading: "Shared project activity · relationship unknown", noCollab: "No local activity to visualize today.",
+    collabHint: "Read-only activity map: rows = declared Agent identities, x = time, blocks = project activity. Matching colors do not prove collaboration or handoff.", sessionsUnit: "sessions",
+    modeReal: "Local", modeDemo: "DEMO · SYNTHETIC", modeActivity: "LOCAL ACTIVITY", modeReceipt: "RECEIPT VERIFIED", modeReceiptUnknown: "RECEIPT LEDGER", modeMixed: "LOCAL ACTIVITY + RECEIPTS", modeSetup: "Setup", modeLoading: "Loading",
     setupTitle: "Connect your own agent activity first",
-    setupBody: "No events.local.jsonl yet. From the repo root, run the command below to ingest Claude Code / Codex / Hermes activity, generate today's human report, and open this board.",
+    setupBody: "No activity import or receipt projection yet. Import activity with the command below; record receipts separately and pass an explicit --ledger-root to today for verified relations.",
     setupCopy: "Copy command",
-    setupHint: "Public Pages stay demo-only. Real sessions never leave git-ignored local files.",
+    setupHint: "Public Pages stay permanently synthetic. Local activity and receipt projections remain git-ignored.",
     copyCmdDone: "Command copied"
   }
 };
 const STANCE_I18N = {
-  zh: { disagree: ["✗", "反驳"], agree: ["✓", "同意"], build: ["↗", "推进"], co_worked: ["⇄", "同台"], handoff: ["→", "接力"], open: ["•", "提出"] },
-  en: { disagree: ["✗", "Pushed back"], agree: ["✓", "Agreed"], build: ["↗", "Built on"], co_worked: ["⇄", "Co-worked"], handoff: ["→", "Handoff"], open: ["•", "Opened"] }
+  zh: { disagree: ["✗", "Synthetic disagree"], agree: ["✓", "Synthetic agree"], build: ["↗", "Synthetic build"], handoff: ["→", "Synthetic handoff"], open: ["•", "Synthetic open"] },
+  en: { disagree: ["✗", "Synthetic disagree"], agree: ["✓", "Synthetic agree"], build: ["↗", "Synthetic build"], handoff: ["→", "Synthetic handoff"], open: ["•", "Synthetic open"] }
 };
 function t(key) {
   return (I18N[state.lang] && I18N[state.lang][key]) || I18N.zh[key] || key;
@@ -191,9 +204,12 @@ function applyTheme() {
 }
 
 // Build the date rail from whatever events exist (seed + local import), newest first.
-function computeDateList(events) {
+function computeDateList(events, receiptReport = EMPTY_RECEIPT_REPORT) {
   const seedThemes = new Map(dates().map((d) => [d.date, d.theme]));
-  const uniq = [...new Set(events.map((event) => event.date))].sort((a, b) => b.localeCompare(a));
+  const uniq = [...new Set([
+    ...events.map((event) => event.date),
+    ...(receiptReport.relations || []).map((relation) => relation.calendarDate).filter(Boolean)
+  ])].sort((a, b) => b.localeCompare(a));
   return uniq.map((date, index) => ({
     date,
     weekday: new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Shanghai", weekday: "short" }).format(new Date(`${date}T12:00:00+08:00`)),
@@ -202,7 +218,7 @@ function computeDateList(events) {
   }));
 }
 
-state.dateList = computeDateList(state.events);
+state.dateList = computeDateList(state.events, state.receiptReport);
 state.selectedDate = state.dateList[0]?.date || state.selectedDate;
 
 function enterSetupMode() {
@@ -213,6 +229,7 @@ function enterSetupMode() {
   state.importedCount = 0;
   state.humanReport = null;
   state.qualityReport = null;
+  state.receiptReport = EMPTY_RECEIPT_REPORT;
   state.dateList = [{
     date: today,
     weekday: new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Shanghai", weekday: "short" }).format(new Date(`${today}T12:00:00+08:00`)),
@@ -223,43 +240,57 @@ function enterSetupMode() {
   state.dateOffset = 0;
 }
 
-// Merge the user's REAL local activity (data/events.local.jsonl) when served over
-// http. Stays empty on file:// or when the file is absent — the public build never
-// ships real data. Runs after the first render, then re-renders.
-async function importLocalFile() {
+async function readLocalActivity() {
   try {
     const res = await fetch(LOCAL_IMPORT_FILE, { cache: "no-store" });
-    if (!res.ok) throw new Error("missing-local");
-    const text = await res.text();
-    const imported = text
+    if (!res.ok) return [];
+    return (await res.text())
       .split(/\r?\n/)
       .filter((line) => line.trim())
       .map((line) => { try { return JSON.parse(line); } catch { return null; } })
       .filter(Boolean)
       .filter(isJournalEvent);
-    if (!imported.length) throw new Error("empty-local");
-    // Local view is 100% REAL: drop the seed demo entirely, keep only imported
-    // real activity + any notes the user typed here. No fabricated data on screen.
-    const ownNotes = state.events.filter((event) => event.sourceInstance === "mock-ui");
-    state.events = mergeEvents(imported, ownNotes);
-    state.importedCount = imported.length;
-    state.dataMode = "real";
-    state.dateList = computeDateList(state.events);
-    state.selectedDate = pickDefaultDate(imported);
-    const idx = state.dateList.findIndex((d) => d.date === state.selectedDate);
-    state.dateOffset = idx < 0 ? 0 : Math.floor(idx / 7) * 7;
-    await importHumanReport();
-    await importQualityReport();
-    render();
   } catch {
-    if (localDevHost) {
-      enterSetupMode();
-      render();
-      return;
-    }
-    state.dataMode = "demo";
-    /* file:// or public Pages — keep seed demo */
+    return [];
   }
+}
+
+async function readReceiptReport() {
+  try {
+    const res = await fetch(RECEIPT_REPORT_FILE, { cache: "no-store" });
+    if (!res.ok) return EMPTY_RECEIPT_REPORT;
+    const report = await res.json();
+    if (report?.schemaVersion !== "2.1.0-report" || report.formatVersion !== "1.0" || !Array.isArray(report.relations)) return EMPTY_RECEIPT_REPORT;
+    return report;
+  } catch {
+    return EMPTY_RECEIPT_REPORT;
+  }
+}
+
+// Local mode loads two separate projections: passive activity and a safe receipt
+// report. Neither browser path reads the ledger or an Agent session directly.
+async function importLocalFile() {
+  if (!localDevHost) return;
+  const [imported, receiptReport] = await Promise.all([readLocalActivity(), readReceiptReport()]);
+  if (!imported.length && receiptReport.receiptCount === 0) {
+    enterSetupMode();
+    render();
+    return;
+  }
+  const ownNotes = state.events.filter((event) => event.sourceInstance === "mock-ui");
+  state.events = mergeEvents(imported, ownNotes);
+  state.receiptReport = receiptReport;
+  state.importedCount = imported.length;
+  state.dataMode = imported.length && receiptReport.receiptCount
+    ? "mixed"
+    : imported.length ? "activity" : "receipt";
+  state.dateList = computeDateList(state.events, receiptReport);
+  state.selectedDate = pickDefaultDate(imported, receiptReport);
+  const idx = state.dateList.findIndex((day) => day.date === state.selectedDate);
+  state.dateOffset = idx < 0 ? 0 : Math.floor(idx / 7) * 7;
+  await importHumanReport();
+  await importQualityReport();
+  render();
 }
 
 async function importHumanReport() {
@@ -441,8 +472,11 @@ function renderSetup() {
 }
 
 function modePill() {
-  if (state.dataMode === "real") {
-    return `<span class="mode-pill real">${t("modeReal")}${state.importedCount ? ` · ${state.importedCount}` : ""}</span>`;
+  if (state.dataMode === "mixed") return `<span class="mode-pill real">${t("modeMixed")}</span>`;
+  if (state.dataMode === "activity") return `<span class="mode-pill real">${t("modeActivity")} · ${state.importedCount}</span>`;
+  if (state.dataMode === "receipt") {
+    const verified = (state.receiptReport.relations || []).some((relation) => ["receipt-verified handoff", "explicit declared disagreement"].includes(relation.label));
+    return `<span class="mode-pill real">${verified ? t("modeReceipt") : t("modeReceiptUnknown")}</span>`;
   }
   if (state.dataMode === "demo") return `<span class="mode-pill demo">${t("modeDemo")}</span>`;
   return `<span class="mode-pill setup">${t("modeSetup")}</span>`;
@@ -580,7 +614,7 @@ function stripCount(s) {
 }
 
 function composeDiary(agent) {
-  const lines = [...agent.done, ...agent.learned];
+  const lines = [...(agent.activity || []), ...agent.done, ...agent.learned];
   if (!lines.length) return "";
   const sep = state.lang === "zh" ? "、" : ", ";
   const ctx = agent.projects.length
@@ -613,7 +647,7 @@ function humanActionsForAgent(agentId) {
 function hasAgentContent(agent) {
   const human = humanAgent(agent.agentId);
   if (human) return true;
-  return Boolean(agent.done.length || agent.learned.length || agent.tomorrow.length || agent.blockers.length);
+  return Boolean(agent.activity?.length || agent.done.length || agent.learned.length || agent.tomorrow.length || agent.blockers.length);
 }
 
 function threadSentence(thread) {
@@ -621,8 +655,8 @@ function threadSentence(thread) {
   const who = state.lang === "zh" ? names.join("、") : names.join(" & ");
   const flag = thread.hasDisagreement ? `（${t("flagDisagree")}）` : "";
   return state.lang === "zh"
-    ? `${thread.topic}：${who} 一起推进${flag}`
-    : `${thread.topic}: ${who} worked together${flag}`;
+    ? `[DEMO · SYNTHETIC] ${thread.topic}：${who} 的演示链${flag}`
+    : `[DEMO · SYNTHETIC] ${thread.topic}: synthetic chain with ${who}${flag}`;
 }
 
 function reportMarkdown(report) {
@@ -638,6 +672,17 @@ function reportMarkdown(report) {
   if (report.threads.length) {
     lines.push(`## ${t("threadsCap")}`);
     report.threads.forEach((th) => lines.push(`- ${threadSentence(th)}`));
+    lines.push("");
+  }
+  if (report.sharedActivity?.length) {
+    lines.push("## LOCAL ACTIVITY");
+    report.sharedActivity.forEach((item) => lines.push(`- **${item.project}**: shared project activity · relationship unknown · participants: ${item.participants.join(", ")}`));
+    lines.push("");
+  }
+  const receiptRelations = receiptRelationsForDate();
+  if (receiptRelations.length) {
+    lines.push("## RECEIPT EVIDENCE");
+    receiptRelations.forEach((relation) => lines.push(`- **${relation.label}** · ${relation.project} · identity declared · authenticated no · receipt chain ${relation.verification?.receiptChain || "unknown"} · artifact bytes ${relation.verification?.artifactBytes || "unknown"}`));
     lines.push("");
   }
   lines.push(`_generated by daybook · ${report.eventCount} events · ${t("mechDraft")}_`);
@@ -656,7 +701,7 @@ function humanMarkdown(human) {
   ];
   if (human.items?.length) {
     human.items.forEach((item) => {
-      lines.push(`${item.index}. **${item.folder || item.title}**（${item.collaborationLabel || "单 agent 推进"} / ${item.statusLabel || humanStatusLabel(item.status)}）：${item.plain}`);
+      lines.push(`${item.index}. **${item.folder || item.title}**（${item.activityGroupingLabel || "单 agent 活动"} / ${item.statusLabel || humanStatusLabel(item.status)}）：${item.plain}`);
       lines.push(`   - 今日推进：${item.todayProgress?.[0] || "暂无明确推进记录。"}`);
       lines.push(`   - 关键判断：${item.keyJudgments?.[0] || "暂无新的关键判断。"}`);
       lines.push(`   - 明天注意：${item.tomorrowNotes?.[0] || "暂无明确明天事项。"}`);
@@ -682,8 +727,9 @@ function humanMarkdown(human) {
     "## 证据计数",
     `- 原始本地事件：${human.evidence?.rawEvents || 0}`,
     `- 进入日报正文：${human.evidence?.usefulEvents || 0}`,
-    `- 协作项目：${human.evidence?.collaborationProjects || 0}`,
-    `- 真实分歧项目：${human.evidence?.disagreementProjects || 0}`,
+    `- 共同项目活动（关系未知）：${human.evidence?.sharedActivityProjects || 0}`,
+    `- Receipt 分歧关系：${human.evidence?.receiptDisagreementProjects || 0}`,
+    `- Activity relationship evidence：${human.evidence?.relationshipEvidence || "none"}`,
     "- 外部写入：0"
   );
   return lines.join("\n");
@@ -692,7 +738,7 @@ function humanMarkdown(human) {
 function humanStatusLabel(status) {
   if (status === "needs_attention") return "待确认";
   if (status === "in_progress") return "推进中";
-  return "已完成";
+  return "已记录活动";
 }
 
 function publishContent(target, report) {
@@ -711,7 +757,7 @@ function publishContent(target, report) {
 function renderReportSection(sec) {
   const open = state.openAgents.has(sec.agentId);
   const breakdown = sec.projectBreakdown.slice(0, 5);
-  const raw = [...sec.done, ...sec.learned, ...sec.tomorrow];
+  const raw = [...(sec.activity || []), ...sec.done, ...sec.learned, ...sec.tomorrow];
   return `
     <div class="report-section" style="--accent:${sec.accent}">
       <div class="report-section-head">
@@ -786,7 +832,7 @@ function renderHumanReport(human) {
           <li>
             <div class="human-item-head">
               <span class="folder-pill">${escapeHtml(item.folder || item.title)}</span>
-              <span class="human-status">${escapeHtml(item.collaborationLabel || "单 agent 推进")}</span>
+              <span class="human-status">${escapeHtml(item.activityGroupingLabel || "单 agent 活动")}</span>
               <span class="human-status">${escapeHtml(item.statusLabel || humanStatusLabel(item.status))}</span>
             </div>
             <p>${escapeHtml(item.plain)}</p>
@@ -825,91 +871,105 @@ function stanceBadge(stance) {
 
 function threadFlag(thread) {
   if (thread.hasDisagreement) return `<span class="thread-flag">${t("flagDisagree")}</span>`;
-  if (thread.implicit) return `<span class="thread-flag cowork">${t("flagCowork")}</span>`;
   return `<span class="thread-flag agreed">${t("flagAligned")}</span>`;
 }
 
-function renderThreads(daily) {
-  const human = activeHumanReport();
-  if (human) return renderHumanThreads(human);
-  const threads = daily.threads;
-  const anyDisagreement = threads.some((thread) => thread.hasDisagreement);
-  const heading = anyDisagreement ? t("clash") : t("cowork");
+function shortEvidenceId(value) {
+  const text = String(value || "none");
+  return text.length > 22 ? `${text.slice(0, 10)}…${text.slice(-8)}` : text;
+}
+
+function receiptRelationsForDate() {
+  return (state.receiptReport.relations || []).filter((relation) => relation.calendarDate === state.selectedDate);
+}
+
+function receiptTag(relation) {
+  if (relation.label === "receipt-verified handoff") return "RECEIPT VERIFIED";
+  if (relation.label === "explicit declared disagreement") return "DECLARED DISAGREEMENT";
+  if (relation.label === "shared activity") return "RECEIPT LEDGER · SHARED ACTIVITY";
+  return "UNKNOWN / UNVERIFIED";
+}
+
+function renderReceiptRelation(relation) {
+  const artifacts = relation.evidence?.artifacts || [];
+  const operationIds = Object.values(relation.operationIds || {}).flat().filter(Boolean);
+  const unknown = relation.evidence?.unknown || [];
   return `
-    <section class="threads" aria-label="cross-agent threads">
-      <div class="panel-heading">
-        <div>
-          <p class="small-caps">${t("threadsCap")}</p>
-          <h3>${heading}</h3>
-        </div>
-        <span class="threads-count">${threads.length} ${t("threadsWord")}</span>
+    <article class="thread receipt-relation ${relation.label === "explicit declared disagreement" ? "has-disagreement" : ""}">
+      <header class="thread-head">
+        <h4>${escapeHtml(relation.project)}</h4>
+        <div class="thread-flags"><span class="thread-demo receipt">${receiptTag(relation)}</span></div>
+      </header>
+      <p class="thread-sentence">${escapeHtml(relation.label)}</p>
+      <div class="receipt-evidence-grid">
+        <span><b>Agent identity</b> declared</span>
+        <span><b>Authenticated</b> no</span>
+        <span><b>Receipt chain</b> ${escapeHtml(relation.verification?.receiptChain || "unknown")}</span>
+        <span><b>Artifact bytes</b> ${escapeHtml(relation.verification?.artifactBytes || "unknown")}</span>
       </div>
-      ${threads.length ? `
-        <div class="thread-list">
-          ${threads.map((thread) => `
-            <article class="thread ${thread.hasDisagreement ? "has-disagreement" : ""} ${thread.implicit ? "is-cowork" : ""}">
-              <header class="thread-head">
-                <h4>${escapeHtml(thread.topic)}</h4>
-                <div class="thread-flags">
-                  ${thread.demo ? `<span class="thread-demo">Demo</span>` : ""}
-                  ${threadFlag(thread)}
-                </div>
-              </header>
-              <p class="thread-sentence">${escapeHtml(threadSentence(thread))}</p>
-              <ol class="thread-chain">
-                ${thread.nodes.map((node, index) => `
-                  <li class="thread-node ${index === 0 ? "root" : "reply"}" style="--accent:${node.accent}">
-                    <div class="thread-node-meta">
-                      <strong>${escapeHtml(node.name)}</strong>
-                      ${index === 0 ? "" : stanceBadge(node.stance)}
-                      <time>${node.time}</time>
-                    </div>
-                    <p>${escapeHtml(clip(stripCount(node.summary), 92))}</p>
-                  </li>
-                `).join("")}
-              </ol>
-            </article>
-          `).join("")}
-        </div>
-      ` : `<div class="empty">${t("threadsEmpty")}</div>`}
-    </section>
+      <details class="receipt-details">
+        <summary>Evidence details</summary>
+        <dl>
+          <dt>Participants</dt><dd>${escapeHtml((relation.participants || []).map((item) => item.agent).join(", ") || "unknown")}</dd>
+          <dt>Parent event</dt><dd>${escapeHtml(shortEvidenceId(relation.parentEventId))}</dd>
+          <dt>Child event</dt><dd>${escapeHtml(shortEvidenceId(relation.childEventId))}</dd>
+          <dt>Operation ID</dt><dd>${escapeHtml(operationIds.map(shortEvidenceId).join(", ") || "none")}</dd>
+          <dt>Artifact identity</dt><dd>${escapeHtml(artifacts.map((item) => item.path || "unknown").join(", ") || "none")}</dd>
+          <dt>Artifact verification</dt><dd>${escapeHtml(artifacts.map((item) => `${item.status}: ${shortEvidenceId(item.sha256 || item.expectedHash)}`).join("; ") || "none")}</dd>
+          <dt>OccurredAt</dt><dd>${escapeHtml(JSON.stringify(relation.occurredAt || {}))}</dd>
+          <dt>RecordedAt</dt><dd>${escapeHtml(JSON.stringify(relation.recordedAt || {}))}</dd>
+          <dt>Evidence level</dt><dd>${escapeHtml(JSON.stringify(relation.evidenceLevel || {}))}</dd>
+          <dt>Unknown / failure</dt><dd>${escapeHtml(unknown.join("; ") || "none")}</dd>
+        </dl>
+        ${relation.label === "explicit declared disagreement" ? `<p class="muted">Stance is declared. A verified receipt chain does not prove which side is correct.</p>` : ""}
+      </details>
+    </article>
   `;
 }
 
-function renderHumanThreads(human) {
-  const shared = (human.items || []).filter((item) => (item.agents || []).length >= 2);
+function renderSharedActivity(item) {
   return `
-    <section class="threads" aria-label="cross-agent threads">
+    <article class="thread is-cowork">
+      <header class="thread-head">
+        <h4>${escapeHtml(item.project)}</h4>
+        <div class="thread-flags"><span class="thread-demo activity">LOCAL ACTIVITY</span><span class="thread-flag cowork">${t("flagCowork")}</span></div>
+      </header>
+      <p class="thread-sentence">Shared project activity · relationship unknown</p>
+      <p class="muted">Participants: ${escapeHtml(item.participants.map((agent) => AGENTS[agent]?.name || agent).join(", "))}. No direction, dependency, agreement, disagreement, collaboration, or handoff is claimed.</p>
+    </article>
+  `;
+}
+
+function renderSyntheticThread(thread) {
+  return `
+    <article class="thread ${thread.hasDisagreement ? "has-disagreement" : ""}">
+      <header class="thread-head">
+        <h4>${escapeHtml(thread.topic)}</h4>
+        <div class="thread-flags"><span class="thread-demo">DEMO · SYNTHETIC</span>${threadFlag(thread)}</div>
+      </header>
+      <p class="thread-sentence">${escapeHtml(threadSentence(thread))}</p>
+      <ol class="thread-chain">
+        ${thread.nodes.map((node, index) => `
+          <li class="thread-node ${index === 0 ? "root" : "reply"}" style="--accent:${node.accent}">
+            <div class="thread-node-meta"><strong>${escapeHtml(node.name)}</strong>${index === 0 ? "" : stanceBadge(node.stance)}<time>${node.time}</time></div>
+            <p>${escapeHtml(clip(stripCount(node.summary), 92))}</p>
+          </li>
+        `).join("")}
+      </ol>
+    </article>
+  `;
+}
+
+function renderThreads(daily) {
+  const receipts = receiptRelationsForDate();
+  const total = daily.threads.length + daily.sharedActivity.length + receipts.length;
+  return `
+    <section class="threads" aria-label="evidence relationships">
       <div class="panel-heading">
-        <div>
-          <p class="small-caps">${t("threadsCap")}</p>
-          <h3>${t("cowork")}</h3>
-        </div>
-        <span class="threads-count">${shared.length} ${t("threadsWord")}</span>
+        <div><p class="small-caps">${t("threadsCap")}</p><h3>${state.dataMode === "demo" ? t("clash") : t("cowork")}</h3></div>
+        <span class="threads-count">${total} ${t("threadsWord")}</span>
       </div>
-      ${shared.length ? `
-        <div class="thread-list">
-          ${shared.map((item) => `
-            <article class="thread is-cowork">
-              <header class="thread-head">
-                <h4><span class="folder-pill">${escapeHtml(item.folder || item.title)}</span></h4>
-                <div class="thread-flags">${threadFlag({ implicit: true, hasDisagreement: false })}</div>
-              </header>
-              <p class="thread-sentence">${escapeHtml(item.plain)}</p>
-              <ol class="thread-chain human-thread-chain">
-                ${(item.agentActions || []).map((action) => `
-                  <li class="thread-node reply" style="--accent:${AGENTS[action.agentId]?.accent || "#1261d6"}">
-                    <div class="thread-node-meta">
-                      <strong>${escapeHtml(action.agent)}</strong>
-                    </div>
-                    <p>${escapeHtml(action.text)}</p>
-                  </li>
-                `).join("")}
-              </ol>
-            </article>
-          `).join("")}
-        </div>
-      ` : `<div class="empty">${t("threadsEmpty")}</div>`}
+      ${total ? `<div class="thread-list">${daily.threads.map(renderSyntheticThread).join("")}${daily.sharedActivity.map(renderSharedActivity).join("")}${receipts.map(renderReceiptRelation).join("")}</div>` : `<div class="empty">${t("threadsEmpty")}</div>`}
     </section>
   `;
 }
@@ -986,7 +1046,7 @@ function renderTimeline(daily) {
         if (left - lastLeft < MIN_GAP) left = lastLeft + MIN_GAP;
         left = Math.min(left, 92);
         lastLeft = left;
-        return `<button class="timeline-chip ${event?.state || "accepted"}" style="left:${left}%; top:${top}px; --accent:${meta.accent}" data-open-conversation="${agentId}">
+        return `<button class="timeline-chip ${event?.state || "observed"}" style="left:${left}%; top:${top}px; --accent:${meta.accent}" data-open-conversation="${agentId}">
           <span>${item.time}</span>${escapeHtml(event?.payload.title || item.text)}
         </button>`;
       });
@@ -1208,6 +1268,7 @@ function renderWeeklyBlock(title, items) {
 
 function renderSafety(daily) {
   const summary = [
+    [stateLabelT("observed"), daily.safety.observed, "observed"],
     [stateLabelT("accepted"), daily.safety.accepted, "accepted"],
     [stateLabelT("duplicate"), daily.safety.duplicates, "duplicate"],
     [stateLabelT("conflict"), daily.safety.conflicts, "conflict"],
@@ -1247,14 +1308,14 @@ function renderSafety(daily) {
 }
 
 const STATE_LABEL_I18N = {
-  zh: { accepted: "已接受", duplicate: "重复忽略", conflict: "冲突", quarantined: "隔离", redacted: "已脱敏", pending_sync: "待 dry-run", failed: "可恢复失败" },
-  en: { accepted: "Accepted", duplicate: "Duplicate", conflict: "Conflict", quarantined: "Quarantined", redacted: "Redacted", pending_sync: "Pending", failed: "Recoverable" }
+  zh: { observed: "已观察活动", accepted: "已接受", duplicate: "重复忽略", conflict: "冲突", quarantined: "隔离", redacted: "已脱敏", pending_sync: "待 dry-run", failed: "可恢复失败" },
+  en: { observed: "Observed activity", accepted: "Accepted", duplicate: "Duplicate", conflict: "Conflict", quarantined: "Quarantined", redacted: "Redacted", pending_sync: "Pending", failed: "Recoverable" }
 };
 function stateLabelT(s) { return (STATE_LABEL_I18N[state.lang] || STATE_LABEL_I18N.zh)[s] || s; }
 
 const SAFETY_EXPL_I18N = {
-  zh: { duplicate: "幂等键命中，重复事件被忽略。", conflict: "多个 agent 对同一决策给出不同建议，需人工确认。", quarantined: "schema 校验失败。", redacted: "检测到疑似 secret，已本地脱敏。", pending_sync: "仅进入 dry-run 队列，未调用外部 API。", failed: "模拟失败：可恢复错误。" },
-  en: { duplicate: "Idempotency hit — duplicate ignored.", conflict: "Agents disagree on a decision; needs a human.", quarantined: "Schema validation failed.", redacted: "Secret-shaped text detected and redacted locally.", pending_sync: "Queued for dry-run only; no external API called.", failed: "Simulated recoverable failure." }
+  zh: { duplicate: "幂等键命中，重复事件被忽略。", conflict: "活动记录含有相互冲突的事实，需要人工复核；不构成 Agent 分歧证据。", quarantined: "schema 校验失败。", redacted: "检测到疑似 secret，已本地脱敏。", pending_sync: "仅进入 dry-run 队列，未调用外部 API。", failed: "模拟失败：可恢复错误。" },
+  en: { duplicate: "Idempotency hit — duplicate ignored.", conflict: "Activity records contain conflicting facts and need review; this is not Agent disagreement evidence.", quarantined: "Schema validation failed.", redacted: "Secret-shaped text detected and redacted locally.", pending_sync: "Queued for dry-run only; no external API called.", failed: "Simulated recoverable failure." }
 };
 function safetyExplT(s) { return (SAFETY_EXPL_I18N[state.lang] || SAFETY_EXPL_I18N.zh)[s] || ""; }
 
@@ -1491,13 +1552,13 @@ function addMockNote(agentId, note) {
     eventType: "task_update",
     occurredAt: `${state.selectedDate}T${hh}:${mm}:00+08:00`,
     observedAt: `${state.selectedDate}T${hh}:${mm}:05+08:00`,
-    state: "accepted",
+    state: "observed",
     payload: {
       title: "本地写入的同步",
       summary: note,
       details: "这条记录只存在当前浏览器会话，没有写入文件或外部系统。",
       project: "Agent Work Journal",
-      status: "done",
+      status: "unknown",
       priority: "medium",
       tags: ["mock-ui", "local-only"],
       evidencePreview: "sourceInstance=mock-ui"

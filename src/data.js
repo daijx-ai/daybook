@@ -147,7 +147,9 @@ export const SOURCES = [
 const baseEnvelope = {
   schemaVersion: "1.0",
   workspace: "agent-sync-demo",
-  sourceInstance: "local-fixture"
+  sourceInstance: "synthetic-demo",
+  dataMode: "synthetic",
+  relationshipEvidence: "synthetic-only"
 };
 
 function event({

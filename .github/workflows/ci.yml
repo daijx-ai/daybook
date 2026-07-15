@@ -18,10 +18,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run check
-      - run: npm run check:today
-      - run: npm run check:jsonl
-      - run: npm run check:security
+      - run: npm test
+      - run: npm run check:receipt:first-value
       - run: npm run build:standalone
       - name: Verify generated standalone is current
         run: git diff --exit-code -- standalone.html

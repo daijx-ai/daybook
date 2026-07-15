@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1.0",
+  "fixtureKind": "synthetic-pilot-replay",
+  "name": "linked-worktree-successor",
+  "project": "pilot-replay-b",
+  "sourceAgent": "codex",
+  "targetAgent": "claude_code",
+  "artifact": "HANDOFF_B.md",
+  "artifactId": "pilot/replay-b",
+  "artifactContent": "# Synthetic handoff B\n\nIdentical bytes are available in both linked Worktrees.\n",
+  "offerSummary": "Synthetic linked Worktree handoff",
+  "responseSummary": "Successor verified the shared ledger and matching bytes",
+  "linkedWorktrees": true,
+  "sharedLedger": true
+}

@@ -1,5 +1,9 @@
 # Release evidence · 2026-07-11
 
+> Historical synthetic-demo/activity-import release evidence. It does not establish
+> receipt-verified relationships and must not be used as v2 proof. See
+> [evidence-model-v2.md](./evidence-model-v2.md).
+
 Star-ready public v1 surface for [daybook](https://github.com/daijx66-crypto/daybook).
 
 ## Outcome

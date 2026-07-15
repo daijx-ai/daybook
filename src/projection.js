@@ -1,6 +1,7 @@
 import { AGENTS, EVENTS, JOURNAL_DATES, SOURCES } from "./data.js";
 
 const stateWeights = {
+  observed: 1,
   accepted: 1,
   pending_sync: 0.8,
   duplicate: 0.65,
@@ -49,10 +50,11 @@ export function eventsForDate(date, sourceEvents = EVENTS) {
 
 function classify(event) {
   const type = event.eventType;
+  if (["blocked", "conflict", "quarantined"].includes(type) || ["conflict", "quarantined", "failed", "redacted"].includes(event.state)) return "blockers";
+  if (["local-import", "activity-import", "mock-ui"].includes(event.sourceInstance)) return "activity";
   if (["artifact", "task_update", "decision", "source_captured", "handoff"].includes(type)) return "done";
   if (type === "learning") return "learned";
   if (type === "suggestion" || type === "sync_plan") return "tomorrow";
-  if (["blocked", "conflict", "quarantined"].includes(type) || ["conflict", "quarantined", "failed", "redacted"].includes(event.state)) return "blockers";
   return "done";
 }
 
@@ -88,6 +90,7 @@ function agentProjection(agentId, dayEvents) {
     name: meta.name,
     role: meta.role,
     accent: meta.accent,
+    activity: [],
     done: [],
     learned: [],
     tomorrow: [],
@@ -104,6 +107,7 @@ function agentProjection(agentId, dayEvents) {
     const bucket = classify(event);
     const line = displayLine(event);
     const realLine = Boolean(line);
+    if (realLine && bucket === "activity") pushLimited(projection.activity, line);
     if (realLine && bucket === "done") pushLimited(projection.done, line);
     if (realLine && bucket === "learned") pushLimited(projection.learned, line);
     if (realLine && bucket === "tomorrow") pushLimited(projection.tomorrow, line);
@@ -142,12 +146,14 @@ function conversation(dayEvents) {
 // Build EXPLICIT cross-agent threads: an entry that replies to another entry (via
 // parentEventId) forms a chain. We surface only chains where two or more
 // different agents take part — agents referencing and pushing back on each other.
-// These only exist in the seed demo (real ingested events carry no parentEventId).
+// Only permanently marked synthetic events are eligible; legacy/passive parent
+// fields are ignored even if they exist.
 function buildExplicitThreads(dayEvents) {
-  const byId = new Map(dayEvents.map((event) => [event.eventId, event]));
+  const syntheticEvents = dayEvents.filter((event) => event.sourceInstance === "synthetic-demo");
+  const byId = new Map(syntheticEvents.map((event) => [event.eventId, event]));
   const childrenOf = new Map();
   const isReply = new Set();
-  dayEvents.forEach((event) => {
+  syntheticEvents.forEach((event) => {
     if (event.parentEventId && byId.has(event.parentEventId)) {
       isReply.add(event.eventId);
       if (!childrenOf.has(event.parentEventId)) childrenOf.set(event.parentEventId, []);
@@ -174,7 +180,7 @@ function buildExplicitThreads(dayEvents) {
     return out;
   };
 
-  const roots = dayEvents.filter((event) => childrenOf.has(event.eventId) && !isReply.has(event.eventId));
+  const roots = syntheticEvents.filter((event) => childrenOf.has(event.eventId) && !isReply.has(event.eventId));
 
   return roots
     .map((root) => {
@@ -193,71 +199,49 @@ function buildExplicitThreads(dayEvents) {
     .sort((a, b) => (b.hasDisagreement ? 1 : 0) - (a.hasDisagreement ? 1 : 0) || a.time.localeCompare(b.time));
 }
 
-// Build IMPLICIT threads from REAL data: when 2+ agents worked the same project on
-// the same day, that co-working relationship objectively exists — we surface it
-// honestly (neutral "co_worked" stance), never inventing a disagreement.
-function buildImplicitThreads(dayEvents) {
-  const real = dayEvents.filter(
-    (event) => event.sourceInstance === "local-import" &&
+// Passive activity can prove shared project activity, never a relationship.
+// Keep this projection neutral: participants are unordered and there is no
+// parent, stance, direction, collaboration, handoff, agreement, or disagreement.
+export function buildSharedActivity(dayEvents) {
+  const passive = dayEvents.filter(
+    (event) => ["local-import", "activity-import"].includes(event.sourceInstance) &&
       event.payload.project &&
       event.payload.project !== "后台 / 杂项"
   );
   const byProject = new Map();
-  real.forEach((event) => {
+  passive.forEach((event) => {
     const p = event.payload.project;
     if (!byProject.has(p)) byProject.set(p, []);
     byProject.get(p).push(event);
   });
 
-  const threads = [];
+  const shared = [];
   for (const [project, evs] of byProject) {
-    const agents = [...new Set(evs.map((e) => e.sourceAgent))];
-    if (agents.length < 2) continue;
-    // One representative entry per agent (the most substantive), so a co-work
-    // thread reads as "who worked on this", not a flood of near-duplicate lines.
-    const repByAgent = new Map();
-    for (const e of evs) {
-      const cur = repByAgent.get(e.sourceAgent);
-      if (!cur || (e.payload.summary || "").length > (cur.payload.summary || "").length) {
-        repByAgent.set(e.sourceAgent, e);
-      }
-    }
-    const reps = [...repByAgent.values()].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
-    const nodes = reps.map((event, index) => ({
-      eventId: event.eventId,
-      agentId: event.sourceAgent,
-      name: AGENTS[event.sourceAgent].name,
-      accent: AGENTS[event.sourceAgent].accent,
-      time: event.occurredAt.slice(11, 16),
-      stance: index === 0 ? "open" : "co_worked",
-      title: event.payload.title,
-      summary: event.payload.summary
-    }));
-    threads.push({
-      rootId: `implicit-${project}`,
-      topic: project,
-      nodes,
-      participantCount: reps.length,
-      hasDisagreement: false,
-      implicit: true,
-      demo: false,
-      time: nodes[0].time
+    const participants = [...new Set(evs.map((event) => event.sourceAgent))].sort();
+    if (participants.length < 2) continue;
+    shared.push({
+      relationId: `shared-${project}`,
+      label: "shared activity",
+      project,
+      participants,
+      relationship: "unknown",
+      evidence: evs.map((event) => event.eventId).sort(),
+      summary: `${participants.length} declared Agent identities have activity in this project and calendar day; no relationship is claimed.`
     });
   }
-  return threads.sort((a, b) => b.participantCount - a.participantCount || a.topic.localeCompare(b.topic));
+  return shared.sort((a, b) => b.participants.length - a.participants.length || a.project.localeCompare(b.project));
 }
 
-// Combined: real co-working threads first (the everyday signal), then the seed
-// demo's full-blooded disagreement threads (clearly flagged demo in the UI).
+// Only the permanently labeled synthetic demo may project v1 narrative threads.
+// Real relationships come from the separate Receipt report projection.
 function buildThreads(dayEvents) {
-  const implicit = buildImplicitThreads(dayEvents);
-  const explicit = buildExplicitThreads(dayEvents).map((thread) => ({ ...thread, implicit: false, demo: true }));
-  return [...implicit, ...explicit];
+  return buildExplicitThreads(dayEvents).map((thread) => ({ ...thread, synthetic: true }));
 }
 
 function safety(dayEvents) {
   const counts = {
     accepted: 0,
+    observed: 0,
     duplicates: 0,
     conflicts: 0,
     quarantined: 0,
@@ -266,7 +250,7 @@ function safety(dayEvents) {
   };
 
   const items = dayEvents
-    .filter((event) => event.state !== "accepted")
+    .filter((event) => !["accepted", "observed"].includes(event.state))
     .map((event) => {
       if (event.state === "duplicate") counts.duplicates += 1;
       if (event.state === "conflict") counts.conflicts += 1;
@@ -285,6 +269,7 @@ function safety(dayEvents) {
     });
 
   counts.accepted = dayEvents.filter((event) => event.state === "accepted").length;
+  counts.observed = dayEvents.filter((event) => event.state === "observed").length;
   return { ...counts, items };
 }
 
@@ -323,6 +308,7 @@ export function buildDailyProjection(date, sourceEvents = EVENTS) {
     agents: Object.keys(AGENTS).map((agentId) => agentProjection(agentId, dayEvents)),
     conversation: conversation(dayEvents),
     threads: buildThreads(dayEvents),
+    sharedActivity: buildSharedActivity(dayEvents),
     sourceIds,
     safety: safety(dayEvents)
   };
@@ -330,10 +316,10 @@ export function buildDailyProjection(date, sourceEvents = EVENTS) {
 
 function summarizeDay(dayEvents) {
   if (dayEvents.length === 0) return "今天还没有同步，等待本地 mock 写入。";
-  const accepted = dayEvents.filter((event) => event.state === "accepted").length;
+  const observed = dayEvents.filter((event) => ["accepted", "observed"].includes(event.state)).length;
   const pending = dayEvents.filter((event) => event.state === "pending_sync").length;
   const conflicts = dayEvents.filter((event) => event.state === "conflict").length;
-  return `共 ${dayEvents.length} 条本地事件，${accepted} 条进入日报正文，${pending} 条等待 dry-run 预览，${conflicts} 条需要判断。`;
+  return `共 ${dayEvents.length} 条本地活动，${observed} 条具有可观察活动证据，${pending} 条等待 dry-run 预览，${conflicts} 条状态待确认；relationship evidence: none。`;
 }
 
 // The daily report — daybook's main product. A readable, copyable, pushable
@@ -345,7 +331,7 @@ export function buildDailyReport(date, sourceEvents = EVENTS) {
   const sessionTotal = dayEvents.reduce((sum, e) => sum + (e.payload.sessionCount || 1), 0);
   // Per-agent sections (active agents only) — each carries its projectBreakdown so
   // the view can write a real "what they did" skeleton instead of pasting raw text.
-  const sections = daily.agents.filter((a) => a.done.length || a.learned.length || a.tomorrow.length || a.blockers.length || a.projectBreakdown.some((p) => p.samples.length));
+  const sections = daily.agents.filter((a) => a.activity.length || a.done.length || a.learned.length || a.tomorrow.length || a.blockers.length || a.projectBreakdown.some((p) => p.samples.length));
   return {
     date,
     title: daily.title,
@@ -357,10 +343,11 @@ export function buildDailyReport(date, sourceEvents = EVENTS) {
     sections,
     byAgent: daily.agents,
     threads: daily.threads,
+    sharedActivity: daily.sharedActivity,
     tomorrow: daily.agents.flatMap((a) => a.tomorrow),
     risks: daily.agents.flatMap((a) => a.blockers),
-    disagreements: daily.threads.filter((t) => t.hasDisagreement).length,
-    coworks: daily.threads.filter((t) => t.implicit).length,
+    disagreements: daily.threads.filter((thread) => thread.hasDisagreement).length,
+    sharedActivities: daily.sharedActivity.length,
     publishTargets: ["markdown", "codex", "claude_code", "hermes", "feishu"]
   };
 }
@@ -433,7 +420,7 @@ export function buildWeeklyPreview(selectedDate, sourceEvents = EVENTS) {
   const selectedIndex = Math.max(0, allDates.indexOf(selectedDate));
   const weekDates = allDates.slice(selectedIndex, selectedIndex + 7);
   const events = sourceEvents.filter((event) => weekDates.includes(event.date));
-  const wins = events.filter((event) => ["artifact", "task_update", "decision", "handoff", "source_captured"].includes(event.eventType) && event.state === "accepted").slice(0, 5);
+  const wins = events.filter((event) => event.sourceInstance === "synthetic-demo" && ["artifact", "task_update", "decision", "handoff", "source_captured"].includes(event.eventType) && event.state === "accepted").slice(0, 5);
   const learnings = events.filter((event) => event.eventType === "learning").slice(0, 5);
   const risks = events.filter((event) => ["conflict", "quarantined", "redacted", "failed"].includes(event.state)).slice(0, 5);
   const next = events.filter((event) => ["suggestion", "sync_plan"].includes(event.eventType)).slice(0, 5);
@@ -460,7 +447,7 @@ export function buildDryRunSyncPlan(date, sourceEvents = EVENTS) {
         target: "feishu_doc_mock",
         title: "飞书 Doc 段落预览",
         mode: "append",
-        preview: `${daily.title}\n${daily.summary}\n\n${daily.agents.map((agent) => `${agent.name}: ${agent.done[0]}`).join("\n")}`
+        preview: `${daily.title}\n${daily.summary}\n\n${daily.agents.map((agent) => `${agent.name}: ${agent.activity[0] || agent.done[0] || "no activity"}`).join("\n")}`
       },
       {
         target: "feishu_wiki_mock",
@@ -488,6 +475,7 @@ export function buildDryRunSyncPlan(date, sourceEvents = EVENTS) {
 export function stateLabel(state) {
   const labels = {
     accepted: "Accepted",
+    observed: "Observed activity",
     duplicate: "Duplicate ignored",
     conflict: "Conflict",
     quarantined: "Quarantined",

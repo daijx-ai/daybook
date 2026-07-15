@@ -3,15 +3,25 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "daybook-receipt": "./bin/daybook-receipt.mjs"
+  },
   "scripts": {
+    "test": "npm run check && npm run check:today && npm run check:jsonl && npm run check:security && npm run check:quality && npm run check:taxonomy && npm run check:receipts",
     "today": "node scripts/today.mjs",
-    "serve": "python3 -m http.server 5177 --bind 127.0.0.1",
+    "serve": "node scripts/serve.mjs",
     "dev": "npm run serve",
     "check": "node scripts/check-demo.mjs",
     "check:today": "node scripts/check-today.mjs",
     "check:jsonl": "node scripts/validate-jsonl.mjs data/events.sample.jsonl",
     "check:security": "node scripts/check-security.mjs",
+    "activity:import": "node scripts/ingest-local.mjs",
     "ingest:local": "node scripts/ingest-local.mjs",
+    "receipt": "node bin/daybook-receipt.mjs",
+    "receipt:project": "node scripts/prepare-receipt-report.mjs",
+    "check:receipts": "node tests/receipts/core.mjs && node tests/receipts/blockers.mjs && node tests/receipt-integration.mjs",
+    "check:receipt:first-value": "node tests/receipts/first-value.mjs",
+    "check:browser": "node tests/browser-ui.mjs",
     "check:local": "node scripts/validate-jsonl.mjs data/events.local.jsonl",
     "check:quality": "node scripts/check-report-quality.mjs",
     "check:taxonomy": "node scripts/check-project-taxonomy.mjs",
@@ -24,5 +34,8 @@
   },
   "devDependencies": {
     "playwright": "^1.61.1"
+  },
+  "engines": {
+    "node": ">=20.11"
   }
 }

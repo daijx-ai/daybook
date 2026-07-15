@@ -80,7 +80,7 @@ function main() {
     writeJson(QUALITY_JSON_OUT, audit);
     writeText(QUALITY_MD_OUT, markdown);
     console.log(JSON.stringify({
-      status: "passed",
+      status: audit.evidenceStatus,
       json: QUALITY_JSON_OUT,
       markdown: QUALITY_MD_OUT,
       totalEvents: audit.totalEvents,
@@ -91,6 +91,7 @@ function main() {
       recommendation: audit.recommendation,
       externalCallsMade: false
     }, null, 2));
+    if (audit.evidenceStatus === "invalid-data") process.exitCode = 1;
     return;
   }
 
@@ -283,7 +284,17 @@ export function buildQualityAudit(events, options = {}) {
   const minTotalEvents = options.minTotalEvents ?? 1000;
   const minActiveDates = options.minActiveDates ?? 30;
   let recommendation = "daily";
-  if (events.length < minTotalEvents || dates.length < minActiveDates) recommendation = "needs-ingest-fix";
+  let evidenceStatus = "sufficient";
+  if (events.length === 0) {
+    recommendation = "insufficient-evidence";
+    evidenceStatus = "zero-data";
+  } else if (useful.length === 0) {
+    recommendation = "inspect-invalid-data";
+    evidenceStatus = "invalid-data";
+  } else if (events.length < minTotalEvents || dates.length < minActiveDates) {
+    recommendation = "insufficient-evidence";
+    evidenceStatus = "insufficient-evidence";
+  }
   else if (latestDay.sparse) recommendation = "recent-active-days";
   else if (buildProjectSummaries(scannedUseful).length < 5) recommendation = "weekly";
 
@@ -309,7 +320,8 @@ export function buildQualityAudit(events, options = {}) {
     },
     topProjects: buildProjectSummaries(scannedUseful).slice(0, 10),
     topAgents: buildAgentSummaries(scannedUseful),
-    recommendation
+    recommendation,
+    evidenceStatus
   };
   assertNoForbiddenText(JSON.stringify(audit));
   return audit;
@@ -404,7 +416,7 @@ function isNextEvent(event) {
 }
 
 function isRealDisagreement(event) {
-  return Boolean(event.parentEventId && event.payload?.stance === "disagree");
+  return event.sourceInstance === "synthetic-demo" && Boolean(event.parentEventId && event.payload?.stance === "disagree");
 }
 
 function evidenceFor(event) {
@@ -483,6 +495,7 @@ export function renderQualityMarkdown(audit) {
     `- 活跃日期：${audit.activeDateCount}`,
     `- 扫描活跃日期：${audit.scannedActiveDates}`,
     `- 最新日期：${audit.latestDate || "无"}`,
+    `- Evidence status：${audit.evidenceStatus}`,
     `- 推荐入口：${audit.recommendation}`,
     "- 外部写入：0",
     "",
@@ -596,22 +609,22 @@ export function renderRecentMarkdown(report) {
     lines.push("- 暂无可读项目。");
   }
 
-  lines.push("", "## 多 Agent 共同触达");
+  lines.push("", "## 多 Agent 共同项目活动（关系未知）");
   if (report.sharedProjects.length) {
     for (const project of report.sharedProjects) {
       lines.push(`- **${project.project}**：${project.touchedAgents.join("、")}，${project.usefulEventCount} 条有效事件。`);
     }
   } else {
-    lines.push("- 暂无多 agent 共同触达项目。");
+    lines.push("- 暂无多 agent 共同项目活动。");
   }
 
-  lines.push("", "## 真实分歧");
+  lines.push("", "## Receipt 分歧关系");
   if (report.disagreementProjects.length) {
     for (const project of report.disagreementProjects) {
       lines.push(`- **${project.project}**：${project.disagreementCount} 条明确分歧，需要带证据收口。`);
     }
   } else {
-    lines.push("- 暂无 parentEventId + disagree 形成的明确分歧。");
+    lines.push("- Activity import 不生成分歧关系；请查看独立 receipt report。");
   }
 
   lines.push("", "## 需要用户介入");
@@ -640,8 +653,8 @@ export function renderRecentMarkdown(report) {
     `- 有效事件：${report.usefulEventCount}`,
     `- 项目数：${report.projectCount}`,
     `- agent 数：${report.agentCount}`,
-    `- 共同触达项目：${report.sharedTouchCount}`,
-    `- 真实分歧项目：${report.disagreementCount}`,
+    `- 共同项目活动（关系未知）：${report.sharedTouchCount}`,
+    `- Receipt 分歧关系：${report.disagreementCount}`,
     "- 外部写入：0"
   );
   return lines.join("\n") + "\n";

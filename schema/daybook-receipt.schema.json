@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://daybook.local/schema/daybook-receipt-v2.1.json",
+  "title": "Daybook Receipt Contract v2.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion", "eventId", "operationId", "idempotencyKey", "occurredAt", "recordedAt",
+    "sourceAgent", "targetAgent", "project", "eventType", "evidenceLevel", "sourceKind",
+    "sourceLocator", "sourceHash", "previousReceiptHash", "artifactRefs", "parentEventId",
+    "relationType", "stance", "summary", "result", "privacy"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "2.1.0" },
+    "eventId": { "type": "string", "pattern": "^evt_[a-f0-9]{24}$" },
+    "operationId": { "type": "string", "pattern": "^op_[A-Za-z0-9][A-Za-z0-9._-]{7,63}$" },
+    "idempotencyKey": { "type": "string", "pattern": "^idem_[a-f0-9]{24}$" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "recordedAt": { "type": "string", "format": "date-time" },
+    "sourceAgent": { "$ref": "#/$defs/agent" },
+    "targetAgent": { "anyOf": [{ "$ref": "#/$defs/agent" }, { "type": "null" }] },
+    "project": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" },
+    "eventType": { "enum": ["activity", "handoff_offer", "handoff_response"] },
+    "evidenceLevel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event", "identity", "occurredAt", "recordedAt", "artifact", "relation", "stance", "summary", "result"],
+      "properties": {
+        "event": { "$ref": "#/$defs/evidence" },
+        "identity": { "$ref": "#/$defs/evidence" },
+        "occurredAt": { "$ref": "#/$defs/evidence" },
+        "recordedAt": { "$ref": "#/$defs/evidence" },
+        "artifact": { "$ref": "#/$defs/evidence" },
+        "relation": { "$ref": "#/$defs/evidence" },
+        "stance": { "$ref": "#/$defs/evidence" },
+        "summary": { "$ref": "#/$defs/evidence" },
+        "result": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "sourceKind": { "const": "cli" },
+    "sourceLocator": { "type": "string", "pattern": "^receipt://events\\.jsonl#line=[1-9][0-9]*$" },
+    "sourceHash": { "$ref": "#/$defs/hash" },
+    "previousReceiptHash": { "anyOf": [{ "$ref": "#/$defs/hash" }, { "type": "null" }] },
+    "artifactRefs": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/artifact" } },
+    "parentEventId": { "anyOf": [{ "type": "string", "pattern": "^evt_[a-f0-9]{24}$" }, { "type": "null" }] },
+    "relationType": { "enum": ["handoff", "response", "unknown"] },
+    "stance": { "enum": ["accept", "disagree", "unknown"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 240 },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "exitCode"],
+      "properties": {
+        "status": { "enum": ["success", "failure", "unknown"] },
+        "exitCode": { "type": ["integer", "null"] }
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chatBodyCaptured", "artifactBodyCaptured", "pathMode", "uploaded"],
+      "properties": {
+        "chatBodyCaptured": { "const": false },
+        "artifactBodyCaptured": { "const": false },
+        "pathMode": { "const": "artifact-id+project-relative" },
+        "uploaded": { "const": false }
+      }
+    }
+  },
+  "$defs": {
+    "agent": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,63}$" },
+    "evidence": { "enum": ["observed", "derived", "declared", "inferred", "unknown"] },
+    "hash": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifactId", "artifactRootId", "path", "relativePath", "sha256", "sizeBytes", "observedAt"],
+      "properties": {
+        "artifactId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$" },
+        "artifactRootId": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,63}$" },
+        "path": { "type": "string", "pattern": "^artifact://[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$" },
+        "relativePath": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "sha256": { "$ref": "#/$defs/hash" },
+        "sizeBytes": { "type": "integer", "minimum": 0, "maximum": 67108864 },
+        "observedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

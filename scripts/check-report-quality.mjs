@@ -178,15 +178,28 @@ assert.equal(classifyEvent(fixture.find((entry) => entry.eventId === "emptyNonHu
 const recent = buildRecentReport(fixture);
 assert.ok(recent.projectCount >= 5, "recent range has 5+ projects");
 assert.ok(recent.sharedProjects.some((project) => project.project === "hermes"), "shared touch is surfaced");
-assert.ok(recent.disagreementProjects.some((project) => project.project === "agent协同"), "real disagreement is surfaced");
+assert.equal(recent.disagreementProjects.length, 0, "passive parent and stance fields never create disagreement");
+assert.equal(audit.evidenceStatus, "sufficient", "explicit low thresholds distinguish sufficiency from invalid data");
+
+const zeroAudit = buildQualityAudit([]);
+assert.equal(zeroAudit.evidenceStatus, "zero-data", "zero data is reported honestly");
+assert.equal(zeroAudit.recommendation, "insufficient-evidence", "zero data does not fabricate a success");
+
+const smallAudit = buildQualityAudit(fixture.slice(0, 1));
+assert.equal(smallAudit.evidenceStatus, "insufficient-evidence", "small real data is insufficient rather than failed");
+assert.equal(smallAudit.recommendation, "insufficient-evidence", "small real data preserves insufficiency");
+
+const invalidAudit = buildQualityAudit([fixture.find((entry) => entry.eventId === "promptNoise-001")]);
+assert.equal(invalidAudit.evidenceStatus, "invalid-data", "non-empty but unusable data is invalid rather than successful");
+assert.equal(invalidAudit.recommendation, "inspect-invalid-data", "invalid data requests inspection without fabricated richness");
 
 const qualityMarkdown = renderQualityMarkdown(audit);
 const recentMarkdown = renderRecentMarkdown(recent);
 assertNoForbiddenText(`${JSON.stringify(audit)}\n${qualityMarkdown}\n${JSON.stringify(recent)}\n${recentMarkdown}`);
 for (const heading of [
   "## 项目推进图谱",
-  "## 多 Agent 共同触达",
-  "## 真实分歧",
+  "## 多 Agent 共同项目活动（关系未知）",
+  "## Receipt 分歧关系",
   "## 需要用户介入",
   "## 下周 / 明天建议",
   "## 证据计数"

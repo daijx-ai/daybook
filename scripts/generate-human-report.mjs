@@ -52,6 +52,7 @@ function main() {
 }
 
 function readJsonl(path) {
+  if (!existsSync(path)) return [];
   return readFileSync(path, "utf8")
     .split(/\r?\n/)
     .filter((line) => line.trim())
@@ -178,31 +179,31 @@ function isDecisionEvent(event) {
 }
 
 function isDisagreementEvent(event) {
-  return Boolean(event.parentEventId && event.payload?.stance === "disagree");
+  // Passive activity never proves a relation. Receipt disagreement lives in
+  // the separate receipt report, not in this v1 activity projection.
+  return event.sourceInstance === "synthetic-demo" && Boolean(event.parentEventId && event.payload?.stance === "disagree");
 }
 
 function projectStatus(item) {
   if (item.risks.length || item.disagreementCount) return "needs_attention";
   if (item.next.length || item.inProgress.length) return "in_progress";
-  return "done";
+  return "observed";
 }
 
 function statusLabel(status) {
   if (status === "needs_attention") return "待确认";
   if (status === "in_progress") return "推进中";
-  return "已完成";
+  return "已记录活动";
 }
 
-function collaborationType(item) {
-  if (item.disagreementCount) return "real_disagreement";
-  if (item.agents.size >= 2) return "shared_touch";
+function activityGroupingType(item) {
+  if (item.agents.size >= 2) return "shared_activity";
   return "single_agent";
 }
 
-function collaborationLabel(type) {
-  if (type === "real_disagreement") return "真实分歧";
-  if (type === "shared_touch") return "共同触达";
-  return "单 agent 推进";
+function activityGroupingLabel(type) {
+  if (type === "shared_activity") return "共同项目活动 · 关系未知";
+  return "单 agent 活动";
 }
 
 function projectScore(item) {
@@ -295,7 +296,7 @@ export function buildHumanReport(date, sourceEvents) {
     .sort((a, b) => projectScore(b) - projectScore(a) || a.project.localeCompare(b.project))
     .slice(0, 6)
     .map((item, index) => {
-      const collabType = collaborationType(item);
+      const activityType = activityGroupingType(item);
       const todayProgress = uniqueText([...item.completed, ...item.samples]).slice(0, 3);
       const keyJudgments = uniqueText(item.judgments).slice(0, 3);
       const tomorrowNotes = uniqueText(item.next).slice(0, 3);
@@ -307,9 +308,10 @@ export function buildHumanReport(date, sourceEvents) {
         folder: item.project,
         status: projectStatus(item),
         statusLabel: statusLabel(projectStatus(item)),
-        collaborationType: collabType,
-        collaborationLabel: collaborationLabel(collabType),
-        hasDisagreement: item.disagreementCount > 0,
+        activityGroupingType: activityType,
+        activityGroupingLabel: activityGroupingLabel(activityType),
+        relationship: "unknown",
+        hasDisagreement: false,
         plain: summarizeProject(item, { todayProgress, keyJudgments, tomorrowNotes, needsUser }),
         todayProgress,
         keyJudgments,
@@ -354,8 +356,9 @@ export function buildHumanReport(date, sourceEvents) {
       usefulEvents: usefulEvents.length,
       agents: new Set(usefulEvents.map((event) => event.sourceAgent)).size,
       projects: items.length,
-      collaborationProjects: items.filter((item) => item.collaborationType !== "single_agent").length,
-      disagreementProjects: items.filter((item) => item.hasDisagreement).length,
+      sharedActivityProjects: items.filter((item) => item.activityGroupingType === "shared_activity").length,
+      receiptDisagreementProjects: 0,
+      relationshipEvidence: "none",
       riskItems: items.reduce((sum, item) => sum + item.needsUser.length, 0),
       nextItems: items.reduce((sum, item) => sum + item.tomorrowNotes.length, 0),
       externalCallsMade: false
@@ -375,11 +378,11 @@ function summarizeProject(item, parts) {
   const leads = uniqueText(leadSource);
   const lead = leads.length ? sentenceList(leads.slice(0, 2)) : `推进 ${item.project} 的当天工作。`;
   const agentText = [...item.agents].map((agentId) => AGENTS[agentId]?.name || agentId).join("、");
-  const collab = collaborationLabel(collaborationType(item));
+  const activityLabel = activityGroupingLabel(activityGroupingType(item));
   const suffix = parts.needsUser?.length
     ? `需要用户介入：${clip(parts.needsUser[0], 90)}`
     : "暂无需要用户介入的卡点。";
-  return `${collab}。${agentText} 推进了 ${item.eventCount} 条有效工作。今日推进：${clip(lead, 180)} ${suffix}`;
+  return `${activityLabel}。${agentText} 留下了 ${item.eventCount} 条活动记录。今日推进：${clip(lead, 180)} ${suffix}`;
 }
 
 function actionText(event, line) {
@@ -446,7 +449,7 @@ export function renderMarkdown(report) {
   ];
   if (report.items.length) {
     for (const item of report.items) {
-      lines.push(`${item.index}. **${item.folder || item.title}**（${item.collaborationLabel || "单 agent 推进"} / ${item.statusLabel || statusLabel(item.status)}）：${item.plain}`);
+      lines.push(`${item.index}. **${item.folder || item.title}**（${item.activityGroupingLabel || "单 agent 活动"} / ${item.statusLabel || statusLabel(item.status)}）：${item.plain}`);
       lines.push(`   - 今日推进：${item.todayProgress?.[0] || "暂无明确推进记录。"}`);
       lines.push(`   - 关键判断：${item.keyJudgments?.[0] || "暂无新的关键判断。"}`);
       lines.push(`   - 明天注意：${item.tomorrowNotes?.[0] || "暂无明确明天事项。"}`);
@@ -473,8 +476,9 @@ export function renderMarkdown(report) {
     "## 证据计数",
     `- 原始本地事件：${report.evidence.rawEvents}`,
     `- 进入日报正文：${report.evidence.usefulEvents}`,
-    `- 协作项目：${report.evidence.collaborationProjects}`,
-    `- 真实分歧项目：${report.evidence.disagreementProjects}`,
+    `- 共同项目活动（关系未知）：${report.evidence.sharedActivityProjects}`,
+    `- Receipt 分歧关系：${report.evidence.receiptDisagreementProjects}`,
+    `- Activity relationship evidence：${report.evidence.relationshipEvidence}`,
     `- 外部写入：0`
   );
   return lines.join("\n") + "\n";

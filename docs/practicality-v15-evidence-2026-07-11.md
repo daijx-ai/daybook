@@ -1,5 +1,9 @@
 # Practicality v1.5 evidence · 2026-07-11
 
+> Historical v1 activity-import evidence. It did not prove handoff, collaboration,
+> agreement, or disagreement. Fixed-port observations below are superseded by the
+> v2 safe port selector. See [evidence-model-v2.md](./evidence-model-v2.md).
+
 Outcome: daybook usable tonight on real multi-agent activity via one command.
 
 ## Verified

@@ -5,8 +5,8 @@ import { SOURCES } from "../src/data.js";
 import { findUnredactedSecret } from "./secret-patterns.mjs";
 
 const allowedAgents = new Set(["codex", "claude_code", "hermes"]);
-const allowedInstances = new Set(["mock-ui", "local-fixture", "future-cli", "future-mcp", "local-import"]);
-const allowedStates = new Set(["accepted", "duplicate", "conflict", "quarantined", "redacted", "pending_sync", "failed"]);
+const allowedInstances = new Set(["mock-ui", "local-fixture", "synthetic-demo", "synthetic-activity-fixture", "future-cli", "future-mcp", "local-import", "activity-import"]);
+const allowedStates = new Set(["observed", "accepted", "duplicate", "conflict", "quarantined", "redacted", "pending_sync", "failed"]);
 const allowedTypes = new Set([
   "heartbeat",
   "task_started",
@@ -93,6 +93,13 @@ function validateEvent(event, lineNumber) {
 
   const secretPattern = findUnredactedSecret(JSON.stringify(event));
   assert.ok(!secretPattern, `${prefix}: forbidden token-shaped value (${secretPattern})`);
+
+  if (["activity-import", "synthetic-activity-fixture"].includes(event.sourceInstance)) {
+    assert.equal(event.relationshipEvidence, "none", `${prefix}: passive activity relationship evidence`);
+    assert.ok(!event.parentEventId, `${prefix}: passive activity cannot claim parentEventId`);
+    assert.ok(!event.payload.stance, `${prefix}: passive activity cannot claim stance`);
+    assert.equal(event.payload.status, "unknown", `${prefix}: passive activity result remains unknown`);
+  }
 }
 
 function assertString(value, label) {

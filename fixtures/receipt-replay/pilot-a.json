@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0",
+  "fixtureKind": "synthetic-pilot-replay",
+  "name": "same-directory-successor",
+  "project": "pilot-replay-a",
+  "sourceAgent": "codex",
+  "targetAgent": "claude_code",
+  "artifact": "HANDOFF_A.md",
+  "artifactId": "pilot/replay-a",
+  "artifactContent": "# Synthetic handoff A\n\nTests passed. The successor should verify the CLI boundary.\n",
+  "offerSummary": "Synthetic tested CLI handoff",
+  "responseSummary": "Successor independently verified bytes and tests",
+  "successorReadFullContext": false
+}

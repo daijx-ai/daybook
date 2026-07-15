@@ -11,11 +11,11 @@ const shots = resolve(root, "docs/screenshots");
 
 const browser = await chromium.launch({ headless: true });
 try {
-  // Hero close-up of the cross-agent threads — crisp 2x, this is the README hero.
+  // Hero close-up of the explicitly synthetic evidence section.
   const hero = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 });
   const heroPage = await hero.newPage();
   await heroPage.goto(pageUrl, { waitUntil: "networkidle" });
-  await heroPage.getByText("今天 agent 之间的交锋").first().waitFor();
+  await heroPage.getByText("DEMO · SYNTHETIC").first().waitFor();
   await heroPage.locator(".threads").screenshot({ path: resolve(shots, "threads.png") });
   await hero.close();
 
@@ -23,7 +23,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   await page.goto(pageUrl, { waitUntil: "networkidle" });
-  await page.getByText("今天 agent 之间的交锋").first().waitFor();
+  await page.getByText("DEMO · SYNTHETIC").first().waitFor();
   await page.screenshot({ path: resolve(shots, "desktop-main.png"), fullPage: true });
   await ctx.close();
 
@@ -32,6 +32,7 @@ try {
   const mpage = await mctx.newPage();
   await mpage.goto(pageUrl, { waitUntil: "networkidle" });
   await mpage.getByText("daybook").first().waitFor();
+  await mpage.getByText("DEMO · SYNTHETIC").first().waitFor();
   await mpage.screenshot({ path: resolve(shots, "mobile-main.png"), fullPage: true });
   await mctx.close();
 
