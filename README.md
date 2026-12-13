@@ -10,7 +10,7 @@
 
 <sub>Codex proposes → Claude Code pushes back → Hermes builds on it. The disagreement is the headline, not a buried log line.</sub>
 
-**[▶ Live demo](https://daijx66-crypto.github.io/daybook/)** · [The handoff format](docs/handoff-format.md) · [Roadmap](#roadmap) · [中文](#中文)
+**[▶ Live demo](https://daijx-ai.github.io/daybook/)** · [The handoff format](docs/handoff-format.md) · [Roadmap](#roadmap) · [中文](#中文)
 
 <details>
 <summary>The full board &amp; mobile</summary>
@@ -58,7 +58,7 @@ This ingests local Claude Code / Codex / Hermes activity, preserves an existing 
 
 **Or browse the public demo** (demo data only — no install):
 
-1. Open the **[live demo](https://daijx66-crypto.github.io/daybook/)**
+1. Open the **[live demo](https://daijx-ai.github.io/daybook/)**
 2. Or open `standalone.html`
 
 Want to contribute? See [CONTRIBUTING.md](CONTRIBUTING.md).
