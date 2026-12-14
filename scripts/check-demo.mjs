@@ -187,7 +187,7 @@ assert.ok(humanReport.items.every((item) => item.agentActions.length <= 3), "hum
 assert.ok(humanReport.items.every((item) => Array.isArray(item.todayProgress) && item.evidenceCount > 0), "human project carries structured progress and evidence");
 assert.ok(humanReport.items.some((item) => item.collaborationLabel === "共同触达"), "human report marks shared-touch projects");
 assert.ok(humanReport.items.some((item) => item.collaborationLabel === "真实分歧"), "human report marks explicit disagreements only from parent + disagree");
-["## 按项目看", "## 按 agent 看", "## 需要继续确认", "## 明天可以接着做", "## 证据计数", "今日推进", "关键判断", "明天注意", "需要用户介入", "外部写入：0"].forEach((needle) => {
+["## 按文件夹看", "## 按 agent 看", "## 需要你确认", "## 明天可以接着做", "Evidence: rawEvents=", "关键判断", "需要你确认", "externalCallsMade=false"].forEach((needle) => {
   assert.ok(humanMarkdown.includes(needle), `human markdown includes ${needle}`);
 });
 assert.doesNotMatch(

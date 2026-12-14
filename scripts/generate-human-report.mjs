@@ -330,15 +330,15 @@ export function buildHumanReport(date, sourceEvents) {
     schemaVersion: "1.0",
     date,
     generatedAt: beijingIsoNow(),
-    source: "local-rule-summary",
+    source: "codex-human",
     externalCallsMade: false,
     title: daily.title,
     headline: items.length
-      ? `今天按项目 / 文件夹看，主要推进了 ${items.length} 个项目：${folderList}。`
-      : "今天按项目 / 文件夹看，还没有可读项目进展。",
+      ? `今天按文件夹看，你主要推进了 ${items.length} 个项目：${folderList}。`
+      : "今天按文件夹看，今天没有足够可读的有效记录。",
     overview: items.length
-      ? `今天的 ${dayEvents.length} 条本地记录被整理成 ${items.length} 个项目条目，重点保留推进结果、关键判断、明天注意和需要用户介入的点。`
-      : "今天还没有可读的真实工作记录。",
+      ? `今天的 ${dayEvents.length} 条本地记录被整理成 ${items.length} 个文件夹条目，只保留你能直接看懂的推进、卡点和下一步。`
+      : "今天没有足够可读的有效记录。",
     items,
     agents: agentSections,
     risks: uniqueText(usefulEvents
@@ -440,42 +440,37 @@ export function renderMarkdown(report) {
     "",
     report.headline,
     "",
-    report.overview,
-    "",
-    "## 按项目看"
+    "## 按文件夹看"
   ];
+  if (report.overview) {
+    lines.push("", report.overview);
+  }
   if (report.items.length) {
     for (const item of report.items) {
-      lines.push(`${item.index}. **${item.folder || item.title}**（${item.collaborationLabel || "单 agent 推进"} / ${item.statusLabel || statusLabel(item.status)}）：${item.plain}`);
-      lines.push(`   - 今日推进：${item.todayProgress?.[0] || "暂无明确推进记录。"}`);
-      lines.push(`   - 关键判断：${item.keyJudgments?.[0] || "暂无新的关键判断。"}`);
-      lines.push(`   - 明天注意：${item.tomorrowNotes?.[0] || "暂无明确明天事项。"}`);
-      lines.push(`   - 需要用户介入：${item.needsUser?.[0] || "暂无需要用户介入的卡点。"}`);
-      lines.push(`   - 证据：${item.evidenceCount} 条有效事件；agent：${(item.agents || []).join("、") || "未知"}`);
+      lines.push(`${item.index}. **${item.folder || item.title}**：${item.plain}`);
       (item.agentActions || []).forEach((action) => {
-         lines.push(`   - ${action.agent}：${action.text}`);
+        lines.push(`   - ${action.agent}：${action.text}`);
       });
+      if (item.keyJudgments?.length) lines.push(`   - 关键判断：${item.keyJudgments[0]}`);
+      if (item.needsUser?.length) lines.push(`   - 需要你确认：${item.needsUser[0]}`);
+      else lines.push("   - 需要你确认：暂无需要你确认的事项。");
+      if (item.tomorrowNotes?.length) lines.push(`   - 明天可以接着做：${item.tomorrowNotes[0]}`);
     }
   } else {
-    lines.push("- 暂无可读记录。");
+    lines.push("", "今天没有足够可读的有效记录。");
   }
   lines.push("", "## 按 agent 看");
   for (const agent of report.agents) {
     lines.push(`- **${agent.name}**：${agent.plain}`);
   }
-  if (!report.agents.length) lines.push("- 暂无可读 agent 摘要。");
-  lines.push("", "## 需要继续确认");
-  (report.risks.length ? report.risks : ["暂无需要用户介入的卡点。"]).forEach((risk) => lines.push(`- ${risk}`));
+  if (!report.agents.length) lines.push("- 今天没有足够可读的有效记录。");
+  lines.push("", "## 需要你确认");
+  (report.risks.length ? report.risks : ["暂无需要你确认的事项。"]).forEach((risk) => lines.push(`- ${risk}`));
   lines.push("", "## 明天可以接着做");
   (report.next.length ? report.next : ["暂无明确明天事项。"]).forEach((next) => lines.push(`- ${next}`));
   lines.push(
     "",
-    "## 证据计数",
-    `- 原始本地事件：${report.evidence.rawEvents}`,
-    `- 进入日报正文：${report.evidence.usefulEvents}`,
-    `- 协作项目：${report.evidence.collaborationProjects}`,
-    `- 真实分歧项目：${report.evidence.disagreementProjects}`,
-    `- 外部写入：0`
+    `Evidence: rawEvents=${report.evidence.rawEvents} usefulEvents=${report.evidence.usefulEvents} externalCallsMade=false`
   );
   return lines.join("\n") + "\n";
 }

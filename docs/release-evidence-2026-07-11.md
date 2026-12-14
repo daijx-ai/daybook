@@ -1,13 +1,13 @@
 # Release evidence · 2026-07-11
 
-Star-ready public v1 surface for [daybook](https://github.com/daijx66-crypto/daybook).
+Star-ready public v1 surface for [daybook](https://github.com/daijx-ai/daybook).
 
 ## Outcome
 
 | Check | Result |
 | --- | --- |
 | Repo visibility | `PUBLIC` |
-| Homepage | https://daijx66-crypto.github.io/daybook/ |
+| Homepage | https://daijx-ai.github.io/daybook/ |
 | Pages HTTP | `200` |
 | Pages title | `daybook · 夜谈台` |
 | Pages commit | `5965e48` (built) |
@@ -34,7 +34,7 @@ npm run build:standalone
 
 - Branch shipped: `feature/local-ingest` → fast-forward `main`
 - Release commit: `5965e48` — `release: ship star-ready public v1 surface`
-- Remote: https://github.com/daijx66-crypto/daybook
+- Remote: https://github.com/daijx-ai/daybook
 
 ## Privacy boundary
 
